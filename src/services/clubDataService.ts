@@ -421,7 +421,7 @@ export const clubDataService = {
       .eq('email', cleanEmail)
       .maybeSingle();
 
-    let emailNeedsDashboardToggle = false;
+    let signupEmailAlreadySent = false;
 
     if (existingProfile?.id) {
       const { error: upErr } = await supabase
@@ -439,10 +439,12 @@ export const clubDataService = {
       }
     } else {
       const tempPassword = generateSecureTempPassword();
+      const redirectTo = getPortalSetPasswordUrl();
       const { data, error } = await eph.auth.signUp({
         email: cleanEmail,
         password: tempPassword,
         options: {
+          ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
           data: {
             full_name: req.fullName.trim(),
             department: req.department,
@@ -461,7 +463,8 @@ export const clubDataService = {
       }
 
       if (!data.session) {
-        emailNeedsDashboardToggle = true;
+        // Confirm email is enabled: signUp already sent the activation email to /portal/?mode=set-password
+        signupEmailAlreadySent = true;
       }
 
       const { error: upErr } = await supabase
@@ -492,12 +495,12 @@ export const clubDataService = {
       })
       .eq('id', req.id);
 
-    if (emailNeedsDashboardToggle) {
+    if (signupEmailAlreadySent) {
       return {
         ok: true,
         message: `${req.fullName} approved as ${
           role === 'core' ? 'Core Team' : 'Member'
-        }. IMPORTANT: Toggle "Confirm email" OFF in Supabase Auth Providers so only a single Member Portal password-setup email is sent on approval.`,
+        }! An activation email was sent to ${cleanEmail} linking directly to the Member Portal to set their password.`,
       };
     }
 
