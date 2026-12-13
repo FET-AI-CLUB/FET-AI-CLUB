@@ -14,10 +14,31 @@ import {
   type JournalEntry,
   type TutorialItem,
 } from '../data/clubData';
-import { createEphemeralAuthClient, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  clearPendingPasswordRecovery,
+  createEphemeralAuthClient,
+  hasPendingPasswordRecovery,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase';
 
 export type MemberStatus = 'pending' | 'approved' | 'declined';
 export type MemberRole = 'member' | 'core' | 'admin';
+
+export interface MembershipRequest {
+  id: string;
+  fullName: string;
+  email: string;
+  department: string;
+  yearOfStudy: string;
+  trackInterest: string;
+  goals: string;
+  status: MemberStatus;
+  assignedRole?: 'member' | 'core';
+  coreTitle?: string;
+  submittedAt: string;
+  reviewedAt?: string;
+}
 
 export interface ClubMember {
   id: string;
@@ -103,6 +124,39 @@ function mapProfileRow(row: Record<string, unknown>): ClubMember {
   };
 }
 
+function mapRequestRow(row: Record<string, unknown>): MembershipRequest {
+  return {
+    id: String(row.id),
+    fullName: String(row.full_name ?? ''),
+    email: String(row.email ?? ''),
+    department: String(row.department ?? ''),
+    yearOfStudy: String(row.year_of_study ?? ''),
+    trackInterest: String(row.track_interest ?? ''),
+    goals: String(row.goals ?? ''),
+    status: (row.status as MemberStatus) ?? 'pending',
+    assignedRole: row.assigned_role ? (String(row.assigned_role) as 'member' | 'core') : undefined,
+    coreTitle: row.core_title ? String(row.core_title) : undefined,
+    submittedAt: String(row.submitted_at ?? new Date().toISOString()),
+    reviewedAt: row.reviewed_at ? String(row.reviewed_at) : undefined,
+  };
+}
+
+function generateSecureTempPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+function getPortalSetPasswordUrl(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return `${window.location.origin}/portal/?mode=set-password`;
+}
+
 function formatAuthError(error: { message: string; status?: number }): string {
   const lower = error.message.toLowerCase();
   if (
@@ -132,16 +186,15 @@ export const clubDataService = {
     return ARCHIVE_YEARS.find((y) => y.slug === yearSlug);
   },
 
-  // ---------- Auth & Current User Profile ----------
-  async signUpMember(payload: {
+  // ---------- Membership Request (Before Auth Account Exists) ----------
+  async submitMembershipRequest(payload: {
     fullName: string;
     email: string;
-    password: string;
     department: string;
     yearOfStudy: string;
     trackInterest: string;
     goals: string;
-  }): Promise<{ ok: boolean; message: string; member?: ClubMember; needsEmailConfirm?: boolean }> {
+  }): Promise<{ ok: boolean; message: string }> {
     if (!supabase) {
       return {
         ok: false,
@@ -149,59 +202,97 @@ export const clubDataService = {
       };
     }
 
+    const cleanName = payload.fullName.trim();
     const cleanEmail = payload.email.trim().toLowerCase();
-    const redirectTo =
-      typeof window !== 'undefined' ? `${window.location.origin}/portal/` : undefined;
+    if (cleanName.length < 2) {
+      return { ok: false, message: 'Please enter your full name.' };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, message: 'Please enter a valid email address.' };
+    }
 
-    const { data, error } = await supabase.auth.signUp({
-      email: cleanEmail,
-      password: payload.password,
-      options: {
-        ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
-        data: {
-          full_name: payload.fullName.trim(),
-          department: payload.department,
-          year_of_study: payload.yearOfStudy,
-          track_interest: payload.trackInterest,
-          goals: payload.goals.trim(),
-        },
-      },
+    const { data, error } = await supabase.rpc('submit_membership_request', {
+      p_full_name: cleanName,
+      p_email: cleanEmail,
+      p_department: payload.department,
+      p_year_of_study: payload.yearOfStudy,
+      p_track_interest: payload.trackInterest,
+      p_goals: payload.goals.trim(),
+    });
+
+    if (error) {
+      return {
+        ok: false,
+        message: 'Could not submit your request right now. Please try again shortly.',
+      };
+    }
+
+    const res = data as { ok?: boolean; message?: string } | null;
+    return {
+      ok: Boolean(res?.ok),
+      message:
+        res?.message ??
+        'Your request has been sent to the club administrator for confirmation.',
+    };
+  },
+
+  // ---------- Auth, Password Setup & Current User Profile ----------
+  isPasswordRecoveryActive(): boolean {
+    return hasPendingPasswordRecovery;
+  },
+
+  clearPasswordRecoveryFlag(): void {
+    clearPendingPasswordRecovery();
+  },
+
+  async sendPasswordSetupEmail(email: string): Promise<{ ok: boolean; message: string }> {
+    if (!supabase) {
+      return { ok: false, message: 'Email service is temporarily unavailable.' };
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    const redirectTo = getPortalSetPasswordUrl();
+
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      ...(redirectTo ? { redirectTo } : {}),
     });
 
     if (error) {
       return { ok: false, message: formatAuthError(error) };
     }
 
-    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-      return {
-        ok: false,
-        message: 'An account with this email is already registered. Sign in via the Member Portal.',
-      };
-    }
-
-    if (data.user && data.session) {
-      const profile = await this.getCurrentProfile();
-      return {
-        ok: true,
-        needsEmailConfirm: false,
-        message:
-          'Your membership application has been submitted and your account is signed in! A club administrator will review and approve your role shortly.',
-        member: profile ?? undefined,
-      };
-    }
-
     return {
       ok: true,
-      needsEmailConfirm: true,
-      message: `We sent a confirmation link to ${cleanEmail}. Open that email to verify your address, then sign in on your Member Portal while an administrator approves your membership.`,
+      message: `Password setup link sent to ${cleanEmail}. It directs to the Member Portal.`,
     };
   },
 
-  onAuthChange(callback: () => void): () => void {
+  async updateOwnPassword(newPassword: string): Promise<{ ok: boolean; message: string }> {
+    if (!supabase) {
+      return { ok: false, message: 'Account services are temporarily unavailable.' };
+    }
+    if (newPassword.length < 6) {
+      return { ok: false, message: 'Please choose a password of at least 6 characters.' };
+    }
+
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      return { ok: false, message: formatAuthError(error) };
+    }
+
+    clearPendingPasswordRecovery();
+    return { ok: true, message: 'Password saved! Welcome to your FET AI Club Member Portal.' };
+  },
+
+  onAuthChange(callback: (event: string) => void): () => void {
     if (!supabase) return () => {};
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
-        callback();
+      if (
+        event === 'SIGNED_IN' ||
+        event === 'SIGNED_OUT' ||
+        event === 'USER_UPDATED' ||
+        event === 'PASSWORD_RECOVERY'
+      ) {
+        callback(event);
       }
     });
     return () => data.subscription.unsubscribe();
@@ -297,7 +388,148 @@ export const clubDataService = {
     await supabase.from('core_team_entries').delete().eq('id', id);
   },
 
-  // ---------- Admin-Only Member Management ----------
+  // ---------- Admin-Only Member & Request Management ----------
+  async getMembershipRequestsForAdmin(): Promise<MembershipRequest[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('membership_requests')
+      .select('*')
+      .order('submitted_at', { ascending: false });
+
+    if (error || !data) return [];
+    return (data as Array<Record<string, unknown>>).map(mapRequestRow);
+  },
+
+  async approveMembershipRequest(
+    req: MembershipRequest,
+    role: 'member' | 'core',
+    coreTitle?: string
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!supabase) return { ok: false, message: 'Admin services are unavailable.' };
+    const eph = createEphemeralAuthClient();
+    if (!eph) return { ok: false, message: 'Auth client unavailable.' };
+
+    const cleanEmail = req.email.trim().toLowerCase();
+    const resolvedCoreTitle =
+      role === 'core' ? coreTitle?.trim() || 'Core Team Facilitator' : null;
+    const nowIso = new Date().toISOString();
+
+    // Check if a profile already exists (e.g. from earlier sign-up)
+    const { data: existingProfile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('email', cleanEmail)
+      .maybeSingle();
+
+    let emailNeedsDashboardToggle = false;
+
+    if (existingProfile?.id) {
+      const { error: upErr } = await supabase
+        .from('profiles')
+        .update({
+          status: 'approved',
+          role,
+          core_title: resolvedCoreTitle,
+          approved_at: nowIso,
+        })
+        .eq('id', existingProfile.id);
+
+      if (upErr) {
+        return { ok: false, message: `Could not approve member profile: ${upErr.message}` };
+      }
+    } else {
+      const tempPassword = generateSecureTempPassword();
+      const { data, error } = await eph.auth.signUp({
+        email: cleanEmail,
+        password: tempPassword,
+        options: {
+          data: {
+            full_name: req.fullName.trim(),
+            department: req.department,
+            year_of_study: req.yearOfStudy,
+            track_interest: req.trackInterest,
+            goals: req.goals,
+          },
+        },
+      });
+
+      if (error || !data.user) {
+        return {
+          ok: false,
+          message: error ? formatAuthError(error) : 'Could not provision member account.',
+        };
+      }
+
+      if (!data.session) {
+        emailNeedsDashboardToggle = true;
+      }
+
+      const { error: upErr } = await supabase
+        .from('profiles')
+        .update({
+          status: 'approved',
+          role,
+          core_title: resolvedCoreTitle,
+          approved_at: nowIso,
+        })
+        .eq('id', data.user.id);
+
+      if (upErr) {
+        return {
+          ok: false,
+          message: `Account provisioned, but profile approval failed: ${upErr.message}`,
+        };
+      }
+    }
+
+    await supabase
+      .from('membership_requests')
+      .update({
+        status: 'approved',
+        assigned_role: role,
+        core_title: resolvedCoreTitle,
+        reviewed_at: nowIso,
+      })
+      .eq('id', req.id);
+
+    if (emailNeedsDashboardToggle) {
+      return {
+        ok: true,
+        message: `${req.fullName} approved as ${
+          role === 'core' ? 'Core Team' : 'Member'
+        }. IMPORTANT: Toggle "Confirm email" OFF in Supabase Auth Providers so only a single Member Portal password-setup email is sent on approval.`,
+      };
+    }
+
+    const emailRes = await this.sendPasswordSetupEmail(cleanEmail);
+    if (!emailRes.ok) {
+      return {
+        ok: true,
+        message: `${req.fullName} approved as ${
+          role === 'core' ? 'Core Team' : 'Member'
+        }, but sending the password-setup email failed: ${emailRes.message}`,
+      };
+    }
+
+    return {
+      ok: true,
+      message: `${req.fullName} approved as ${
+        role === 'core' ? 'Core Team' : 'Member'
+      }! A password-setup link pointing to the Member Portal was sent to ${cleanEmail}.`,
+    };
+  },
+
+  async declineMembershipRequest(requestId: string): Promise<void> {
+    if (!supabase) return;
+    await supabase
+      .from('membership_requests')
+      .update({
+        status: 'declined',
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', requestId);
+  },
+
   async getAllMembersForAdmin(): Promise<ClubMember[]> {
     if (!supabase) return [];
     const { data, error } = await supabase

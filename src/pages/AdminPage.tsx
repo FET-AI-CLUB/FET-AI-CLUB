@@ -12,6 +12,7 @@ import {
   type ClubMember,
   type ClubSession,
   type MemberRole,
+  type MembershipRequest,
 } from '../services/clubDataService';
 
 type AdminTab = 'members' | 'attendance' | 'core-team' | 'quizzes';
@@ -26,6 +27,9 @@ export function AdminPage() {
 
   const [tab, setTab] = useState<AdminTab>('members');
   const [members, setMembers] = useState<ClubMember[]>([]);
+  const [membershipRequests, setMembershipRequests] = useState<MembershipRequest[]>([]);
+  const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [attendanceCounts, setAttendanceCounts] = useState<Record<string, number>>({});
   const [coreTeam, setCoreTeam] = useState<CoreTeamMember[]>([]);
   const [sessions, setSessions] = useState<ClubSession[]>([]);
@@ -64,13 +68,15 @@ export function AdminPage() {
   const backendReady = clubDataService.isBackendConnected();
 
   const refreshAll = async () => {
-    const [mList, counts, ct, sess] = await Promise.all([
+    const [mList, reqList, counts, ct, sess] = await Promise.all([
       clubDataService.getAllMembersForAdmin(),
+      clubDataService.getMembershipRequestsForAdmin(),
       clubDataService.getAllMemberAttendanceCountsForAdmin(),
       clubDataService.getCoreTeam(),
       clubDataService.getSessions(),
     ]);
     setMembers(mList);
+    setMembershipRequests(reqList);
     setAttendanceCounts(counts);
     setCoreTeam(ct);
     setSessions(sess);
@@ -207,7 +213,9 @@ export function AdminPage() {
   const isAuthorizedAdmin =
     Boolean(adminProfile && adminProfile.status === 'approved' && adminProfile.role === 'admin');
 
+  const pendingRequests = membershipRequests.filter((r) => r.status === 'pending');
   const pendingMembers = members.filter((m) => m.status === 'pending');
+  const totalPendingCount = pendingRequests.length + pendingMembers.length;
   const filteredMembers = members.filter((m) => {
     const statusOk = statusFilter === 'all' || m.status === statusFilter;
     const q = memberSearch.trim().toLowerCase();
@@ -294,11 +302,8 @@ export function AdminPage() {
 
             <div className="provenance-box" style={{ marginTop: 28 }}>
               <p>
-                <strong>Administrator access:</strong> Register normally on{' '}
-                <Link to="/connect/" style={{ textDecoration: 'underline' }}>
-                  Join &amp; Connect
-                </Link>{' '}
-                and have the club lead grant administrator permissions to your account.
+                <strong>Administrator access:</strong> Club administrator accounts are provisioned
+                directly by the club lead.
               </p>
             </div>
           </div>
@@ -315,7 +320,7 @@ export function AdminPage() {
                   onClick={() => setTab('members')}
                 >
                   Members &amp; Approvals ({members.length})
-                  {pendingMembers.length > 0 ? ` · ${pendingMembers.length} pending` : ''}
+                  {totalPendingCount > 0 ? ` · ${totalPendingCount} pending` : ''}
                 </button>
                 <button
                   type="button"
@@ -365,7 +370,7 @@ export function AdminPage() {
                 <div className="pulse-metric__label">Total accounts (admin-only)</div>
               </div>
               <div className="pulse-metric">
-                <div className="pulse-metric__value">{pendingMembers.length}</div>
+                <div className="pulse-metric__value">{totalPendingCount}</div>
                 <div className="pulse-metric__label">Pending approvals</div>
               </div>
               <div className="pulse-metric">
@@ -381,14 +386,113 @@ export function AdminPage() {
             {/* TAB 1: MEMBERS & APPROVALS */}
             {tab === 'members' && (
               <div style={{ marginTop: 32 }}>
-                {pendingMembers.length > 0 && (
+                {approvalNotice && (
+                  <div className="portal-alert portal-alert--success" style={{ marginBottom: 22 }}>
+                    {approvalNotice}
+                  </div>
+                )}
+
+                {totalPendingCount > 0 && (
                   <div className="portal-card" style={{ marginBottom: 32 }}>
-                    <h3>Pending Registration Approvals ({pendingMembers.length})</h3>
+                    <h3>Pending Membership Requests ({totalPendingCount})</h3>
                     <p style={{ fontSize: 13, marginTop: 6 }}>
-                      Decide whether each applicant joins as a regular <strong>Member</strong> or
-                      as a <strong>Core Team</strong> facilitator.
+                      Accepting a request approves the student as <strong>Member</strong> or{' '}
+                      <strong>Core Team</strong> and sends them an email to set their password in
+                      the Member Portal.
                     </p>
                     <ul className="material-list" style={{ marginTop: 14, marginBottom: 0 }}>
+                      {pendingRequests.map((req) => (
+                        <li key={req.id} className="admin-member-row">
+                          <div style={{ flex: 1, minWidth: 220 }}>
+                            <strong style={{ color: 'var(--soc-accent)' }}>{req.fullName}</strong>
+                            <span className="material-metadata">
+                              {req.email} · {req.department} · {req.yearOfStudy} ·{' '}
+                              {req.trackInterest}
+                            </span>
+                            {req.goals && (
+                              <p style={{ fontSize: 13, marginTop: 6 }}>Goal: {req.goals}</p>
+                            )}
+                            <div style={{ marginTop: 10 }}>
+                              <input
+                                type="text"
+                                aria-label={`Optional Core Team title for ${req.fullName}`}
+                                placeholder="Core Team title if promoted (e.g. Workshop Lead)"
+                                value={pendingCoreTitles[req.id] ?? ''}
+                                onChange={(e) =>
+                                  setPendingCoreTitles((prev) => ({
+                                    ...prev,
+                                    [req.id]: e.target.value,
+                                  }))
+                                }
+                                style={{
+                                  background: 'var(--soc-bg)',
+                                  border: '1px solid var(--soc-line)',
+                                  color: 'var(--soc-text)',
+                                  fontFamily: 'inherit',
+                                  fontSize: 13,
+                                  padding: '7px 10px',
+                                  width: 'min(100%, 340px)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <div className="admin-row-actions" style={{ flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="society-button"
+                              disabled={approvingId === req.id}
+                              style={{ minHeight: 38, padding: '8px 14px' }}
+                              onClick={async () => {
+                                setApprovingId(req.id);
+                                const res = await clubDataService.approveMembershipRequest(
+                                  req,
+                                  'member'
+                                );
+                                setApprovalNotice(res.message);
+                                setApprovingId(null);
+                                await refreshAll();
+                              }}
+                            >
+                              {approvingId === req.id ? 'Approving...' : 'Approve as Member'}
+                            </button>
+                            <button
+                              type="button"
+                              className="society-button society-button--secondary"
+                              disabled={approvingId === req.id}
+                              style={{
+                                minHeight: 38,
+                                padding: '8px 14px',
+                                borderColor: 'var(--soc-accent)',
+                              }}
+                              onClick={async () => {
+                                setApprovingId(req.id);
+                                const res = await clubDataService.approveMembershipRequest(
+                                  req,
+                                  'core',
+                                  pendingCoreTitles[req.id] || 'Core Team Facilitator'
+                                );
+                                setApprovalNotice(res.message);
+                                setApprovingId(null);
+                                await refreshAll();
+                              }}
+                            >
+                              Approve as Core Team
+                            </button>
+                            <button
+                              type="button"
+                              className="completion-btn"
+                              disabled={approvingId === req.id}
+                              onClick={async () => {
+                                await clubDataService.declineMembershipRequest(req.id);
+                                setApprovalNotice(`Declined membership request from ${req.fullName}.`);
+                                await refreshAll();
+                              }}
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        </li>
+                      ))}
                       {pendingMembers.map((m) => (
                         <li key={m.id} className="admin-member-row">
                           <div style={{ flex: 1, minWidth: 220 }}>
@@ -434,6 +538,10 @@ export function AdminPage() {
                                   'approved',
                                   'member'
                                 );
+                                const emailRes = await clubDataService.sendPasswordSetupEmail(m.email);
+                                setApprovalNotice(
+                                  `${m.fullName} approved as Member. ${emailRes.message}`
+                                );
                                 await refreshAll();
                               }}
                             >
@@ -453,6 +561,10 @@ export function AdminPage() {
                                   'approved',
                                   'core',
                                   pendingCoreTitles[m.id] || 'Core Team Facilitator'
+                                );
+                                const emailRes = await clubDataService.sendPasswordSetupEmail(m.email);
+                                setApprovalNotice(
+                                  `${m.fullName} approved as Core Team. ${emailRes.message}`
                                 );
                                 await refreshAll();
                               }}
@@ -575,6 +687,18 @@ export function AdminPage() {
                                   }}
                                 >
                                   {m.role === 'core' ? 'Set as Member' : 'Promote to Core Team'}
+                                </button>
+                              )}
+                              {m.status === 'approved' && m.role !== 'admin' && (
+                                <button
+                                  type="button"
+                                  className="completion-btn"
+                                  onClick={async () => {
+                                    const res = await clubDataService.sendPasswordSetupEmail(m.email);
+                                    setApprovalNotice(res.message);
+                                  }}
+                                >
+                                  Send Password Link
                                 </button>
                               )}
                               {m.role !== 'admin' && (

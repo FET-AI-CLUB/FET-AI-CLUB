@@ -5,7 +5,7 @@ import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import { QrScannerBox } from '../components/QrScannerBox';
 import { BADGE_TIERS } from '../data/clubData';
-import { Link, useLocation } from '../router/Router';
+import { Link, useLocation, useNavigate } from '../router/Router';
 import {
   clubDataService,
   type AttendanceRecord,
@@ -14,9 +14,13 @@ import {
 } from '../services/clubDataService';
 
 export function MemberPortalPage() {
-  const { search } = useLocation();
+  const { search, hash } = useLocation();
+  const navigate = useNavigate();
   const params = new URLSearchParams(search);
   const qrCodeFromUrl = params.get('code') ?? '';
+  const urlSetPasswordMode = params.get('mode') === 'set-password';
+  const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+  const urlAuthError = hashParams.get('error_description') || params.get('error_description');
 
   const [loading, setLoading] = useState(true);
   const [member, setMember] = useState<ClubMember | null>(null);
@@ -28,8 +32,25 @@ export function MemberPortalPage() {
 
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
-  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<string | null>(urlAuthError);
   const [signingIn, setSigningIn] = useState(false);
+
+  // Set / Reset password state (from approved invitation/recovery email link)
+  const [recoveryMode, setRecoveryMode] = useState<boolean>(() =>
+    clubDataService.isPasswordRecoveryActive()
+  );
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordBanner, setPasswordBanner] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  // Request password setup / reset email from login screen
+  const [showResetBox, setShowResetBox] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [sendingReset, setSendingReset] = useState(false);
+  const [resetFeedback, setResetFeedback] = useState<string | null>(null);
+
   const [checkInFeedback, setCheckInFeedback] = useState<CheckInResult | null>(null);
   const lastAutoCheckInKey = useRef<string>('');
 
@@ -59,8 +80,13 @@ export function MemberPortalPage() {
 
   useEffect(() => {
     void loadPortalData();
-    return clubDataService.onAuthChange(() => {
-      void loadPortalData();
+    return clubDataService.onAuthChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true);
+        void loadPortalData();
+      } else if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        void loadPortalData();
+      }
     });
   }, []);
 
@@ -97,6 +123,8 @@ export function MemberPortalPage() {
 
   const handleSignOut = async () => {
     await clubDataService.signOut();
+    clubDataService.clearPasswordRecoveryFlag();
+    setRecoveryMode(false);
     setMember(null);
     setAttendance([]);
     setCheckInFeedback(null);
@@ -108,6 +136,51 @@ export function MemberPortalPage() {
     const att = await clubDataService.getMyAttendance();
     setAttendance(att);
   };
+
+  const handleSetPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordBanner(null);
+
+    if (newPassword.length < 6) {
+      setPasswordError('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Passwords do not match. Please re-enter both fields.');
+      return;
+    }
+
+    setSavingPassword(true);
+    const res = await clubDataService.updateOwnPassword(newPassword);
+    setSavingPassword(false);
+
+    if (!res.ok) {
+      setPasswordError(res.message);
+      return;
+    }
+
+    setRecoveryMode(false);
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordBanner(res.message);
+    if (urlSetPasswordMode) {
+      navigate('/portal/');
+    }
+    await loadPortalData();
+  };
+
+  const handleRequestReset = async (e: FormEvent) => {
+    e.preventDefault();
+    setResetFeedback(null);
+    if (!resetEmail.trim()) return;
+    setSendingReset(true);
+    const res = await clubDataService.sendPasswordSetupEmail(resetEmail);
+    setSendingReset(false);
+    setResetFeedback(res.message);
+  };
+
+  const showSetPasswordForm = Boolean(member && (recoveryMode || urlSetPasswordMode));
 
   const count = attendance.length;
   const badge = clubDataService.getBadgeMeta(count);
@@ -197,12 +270,68 @@ export function MemberPortalPage() {
               </form>
 
               <p style={{ marginTop: 22, fontSize: 14 }}>
+                Need to set or reset your password?{' '}
+                <button
+                  type="button"
+                  onClick={() => setShowResetBox((v) => !v)}
+                  style={{
+                    background: 'transparent',
+                    border: 0,
+                    padding: 0,
+                    color: 'var(--soc-accent)',
+                    textDecoration: 'underline',
+                    font: 'inherit',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Send a password setup link
+                </button>
+              </p>
+
+              {showResetBox && (
+                <form
+                  className="portal-card"
+                  style={{ marginTop: 14 }}
+                  onSubmit={(e) => void handleRequestReset(e)}
+                >
+                  <h3 style={{ fontSize: 18 }}>Send Password Setup / Reset Email</h3>
+                  <p style={{ fontSize: 13, marginTop: 6, marginBottom: 12 }}>
+                    Enter your approved club email to receive a direct link to set your Member
+                    Portal password.
+                  </p>
+                  <div className="form-field">
+                    <label htmlFor="reset-email">Approved email</label>
+                    <input
+                      id="reset-email"
+                      type="email"
+                      required
+                      placeholder="you@fet.edu"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                    />
+                  </div>
+                  {resetFeedback && (
+                    <p style={{ fontSize: 13, color: 'var(--soc-accent)', marginBottom: 12 }}>
+                      {resetFeedback}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="society-button society-button--secondary"
+                    disabled={sendingReset}
+                  >
+                    {sendingReset ? 'Sending...' : 'Email Setup Link'} <ArrowRightIcon />
+                  </button>
+                </form>
+              )}
+
+              <p style={{ marginTop: 18, fontSize: 14 }}>
                 New to FET AI Club?{' '}
                 <Link
                   to="/connect/"
                   style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
                 >
-                  Register here first
+                  Submit a membership request first
                 </Link>
                 .
               </p>
@@ -227,8 +356,61 @@ export function MemberPortalPage() {
               </ul>
             </div>
           </div>
+        ) : showSetPasswordForm && member ? (
+          <div style={{ maxWidth: 520 }}>
+            <div className="portal-card">
+              <span className="status-pill status-pill--approved">Membership Confirmed</span>
+              <h2 style={{ marginTop: 14 }}>Set your Member Portal password</h2>
+              <p style={{ marginTop: 10, marginBottom: 20, fontSize: 14 }}>
+                Welcome, <strong>{member.fullName}</strong> ({member.email}). Choose a password for
+                your FET AI Club account to activate your Member Portal.
+              </p>
+
+              {passwordError && (
+                <div className="portal-alert portal-alert--error" role="alert">
+                  {passwordError}
+                </div>
+              )}
+
+              <form onSubmit={(e) => void handleSetPassword(e)}>
+                <div className="form-field">
+                  <label htmlFor="new-member-password">New password (minimum 6 characters)</label>
+                  <input
+                    id="new-member-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Choose your password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="confirm-member-password">Confirm password</label>
+                  <input
+                    id="confirm-member-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Re-enter your password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="society-button" disabled={savingPassword}>
+                  {savingPassword ? 'Saving password...' : 'Save Password & Enter Portal'}{' '}
+                  <ArrowRightIcon />
+                </button>
+              </form>
+            </div>
+          </div>
         ) : (
           <div>
+            {passwordBanner && (
+              <div className="portal-alert portal-alert--success" style={{ marginBottom: 20 }}>
+                {passwordBanner}
+              </div>
+            )}
             {/* Signed-in Member Banner */}
             <div className="portal-header-bar">
               <div>

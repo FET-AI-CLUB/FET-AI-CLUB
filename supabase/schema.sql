@@ -128,6 +128,126 @@ create trigger on_auth_user_created
   for each row execute function private.handle_new_user();
 
 -- -----------------------------------------------------------------------------
+-- 1B. MEMBERSHIP REQUESTS (Pending applications BEFORE auth account exists)
+-- -----------------------------------------------------------------------------
+create table if not exists public.membership_requests (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null,
+  email text not null,
+  department text not null default 'Computer Engineering',
+  year_of_study text not null default 'Year 1',
+  track_interest text not null default 'Tutorials & Workshops',
+  goals text not null default '',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'declined')),
+  assigned_role text check (assigned_role in ('member', 'core')),
+  core_title text,
+  submitted_at timestamptz not null default now(),
+  reviewed_at timestamptz
+);
+
+create unique index if not exists idx_membership_requests_active_email
+  on public.membership_requests (lower(email))
+  where status in ('pending', 'approved');
+
+alter table public.membership_requests enable row level security;
+
+drop policy if exists "Admins manage membership_requests" on public.membership_requests;
+create policy "Admins manage membership_requests"
+  on public.membership_requests for all
+  to authenticated
+  using (private.is_admin())
+  with check (private.is_admin());
+
+create or replace function public.submit_membership_request(
+  p_full_name text,
+  p_email text,
+  p_department text,
+  p_year_of_study text,
+  p_track_interest text,
+  p_goals text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(trim(p_email));
+  v_name text := trim(p_full_name);
+  v_existing_profile text;
+  v_existing_req text;
+begin
+  if length(v_name) < 2 then
+    return jsonb_build_object('ok', false, 'message', 'Please provide your full name.');
+  end if;
+
+  if v_email !~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' then
+    return jsonb_build_object('ok', false, 'message', 'Please enter a valid email address.');
+  end if;
+
+  select status into v_existing_profile
+  from public.profiles
+  where lower(email) = v_email
+  limit 1;
+
+  if v_existing_profile = 'approved' then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'An approved account with this email already exists. Please sign in through the Member Portal.'
+    );
+  end if;
+
+  if v_existing_profile = 'pending' then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'A request with this email has already been submitted and is awaiting administrator confirmation.'
+    );
+  end if;
+
+  select status into v_existing_req
+  from public.membership_requests
+  where lower(email) = v_email
+  order by submitted_at desc
+  limit 1;
+
+  if v_existing_req = 'pending' then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'Your membership request has already been sent and is waiting for administrator confirmation.'
+    );
+  end if;
+
+  if v_existing_req = 'approved' then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'Your membership request was already approved. Check your email to set your password or sign in via the Member Portal.'
+    );
+  end if;
+
+  insert into public.membership_requests (
+    full_name, email, department, year_of_study, track_interest, goals, status
+  )
+  values (
+    v_name,
+    v_email,
+    coalesce(nullif(trim(p_department), ''), 'Computer Engineering'),
+    coalesce(nullif(trim(p_year_of_study), ''), 'Year 1'),
+    coalesce(nullif(trim(p_track_interest), ''), 'Tutorials & Workshops'),
+    coalesce(trim(p_goals), ''),
+    'pending'
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'message', 'Your request has been sent to the club administrator for confirmation.'
+  );
+end;
+$$;
+
+revoke all on function public.submit_membership_request(text, text, text, text, text, text) from public;
+grant execute on function public.submit_membership_request(text, text, text, text, text, text) to anon, authenticated;
+
+-- -----------------------------------------------------------------------------
 -- 2. PUBLIC CORE TEAM ROSTER (Exposes ONLY Core Team publicly, never members)
 -- -----------------------------------------------------------------------------
 create table if not exists public.core_team_entries (
