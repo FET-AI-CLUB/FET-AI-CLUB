@@ -1,0 +1,472 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { BadgePill } from '../components/BadgePill';
+import { CoreTeamStudio } from '../components/CoreTeamStudio';
+import { ArrowRightIcon } from '../components/Icons';
+import { OrbitalField } from '../components/OrbitalField';
+import { QrScannerBox } from '../components/QrScannerBox';
+import { BADGE_TIERS } from '../data/clubData';
+import { Link, useLocation } from '../router/Router';
+import {
+  clubDataService,
+  type AttendanceRecord,
+  type CheckInResult,
+  type ClubMember,
+} from '../services/clubDataService';
+
+export function MemberPortalPage() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const qrCodeFromUrl = params.get('code') ?? '';
+
+  const [loading, setLoading] = useState(true);
+  const [member, setMember] = useState<ClubMember | null>(null);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [completedTutorials, setCompletedTutorials] = useState(0);
+  const [totalTutorials, setTotalTutorials] = useState(4);
+  const [upcomingTitle, setUpcomingTitle] = useState('Check events calendar');
+  const [upcomingCount, setUpcomingCount] = useState(0);
+
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [checkInFeedback, setCheckInFeedback] = useState<CheckInResult | null>(null);
+
+  const backendReady = clubDataService.isBackendConnected();
+
+  const loadPortalData = async () => {
+    setLoading(true);
+    const profile = await clubDataService.getCurrentProfile();
+    setMember(profile);
+    if (profile) {
+      const [att, done, tuts, events] = await Promise.all([
+        clubDataService.getMyAttendance(),
+        clubDataService.getCompletedTutorialSlugs(),
+        clubDataService.getTutorials(),
+        clubDataService.getEvents(),
+      ]);
+      setAttendance(att);
+      setCompletedTutorials(done.length);
+      setTotalTutorials(tuts.length);
+      setUpcomingCount(events.length);
+      if (events[0]) setUpcomingTitle(events[0].title);
+    } else {
+      setAttendance([]);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    void loadPortalData();
+  }, []);
+
+  useEffect(() => {
+    if (qrCodeFromUrl && member && member.status === 'approved') {
+      void clubDataService.checkInWithQrCode(qrCodeFromUrl).then(async (res) => {
+        setCheckInFeedback(res);
+        const att = await clubDataService.getMyAttendance();
+        setAttendance(att);
+      });
+    }
+  }, [qrCodeFromUrl, member?.id, member?.status]);
+
+  const handleSignIn = async (e: FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    if (!emailInput.trim() || !passwordInput) return;
+
+    setSigningIn(true);
+    const res = await clubDataService.signInWithPassword(emailInput, passwordInput);
+    setSigningIn(false);
+
+    if (!res.ok) {
+      setLoginError(res.message);
+      return;
+    }
+    setEmailInput('');
+    setPasswordInput('');
+    await loadPortalData();
+  };
+
+  const handleSignOut = async () => {
+    await clubDataService.signOut();
+    setMember(null);
+    setAttendance([]);
+    setCheckInFeedback(null);
+  };
+
+  const handleCheckIn = async (rawCode: string) => {
+    const res = await clubDataService.checkInWithQrCode(rawCode);
+    setCheckInFeedback(res);
+    const att = await clubDataService.getMyAttendance();
+    setAttendance(att);
+  };
+
+  const count = attendance.length;
+  const badge = clubDataService.getBadgeMeta(count);
+  const nextProgressPct = badge.nextThreshold
+    ? Math.min(
+        100,
+        Math.round(
+          ((count - badge.minSessions) / Math.max(1, badge.nextThreshold - badge.minSessions)) * 100
+        )
+      )
+    : 100;
+
+  return (
+    <main className="society-page">
+      <header className="society-hero">
+        <OrbitalField compact />
+        <div className="society-hero__copy">
+          <h1>Member Portal</h1>
+          <p>
+            Your personal FET AI Club workspace: approval status, QR session check-in, attendance
+            count, rank badges, and Core Team publishing tools.
+          </p>
+        </div>
+      </header>
+
+      <section className="society-section society-section--first">
+        {!backendReady && (
+          <div className="society-archive-status" style={{ marginBottom: 28 }}>
+            <strong>
+              Supabase connection required
+              <span>Configure .env</span>
+            </strong>
+            <p>
+              Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in{' '}
+              <code>.env</code> and run <code>supabase/schema.sql</code> to sign into the Member
+              Portal.
+            </p>
+          </div>
+        )}
+
+        {loading ? (
+          <p>Loading your Member Portal...</p>
+        ) : !member ? (
+          <div className="connect-grid">
+            <div>
+              <h2 style={{ marginBottom: 14 }}>Sign in to your portal</h2>
+              <p style={{ marginBottom: 22 }}>
+                Sign in with your FET Artificial Intelligence Club email and password.
+              </p>
+
+              {qrCodeFromUrl && (
+                <div className="society-archive-status" style={{ marginBottom: 22 }}>
+                  <strong>
+                    Session QR detected: {qrCodeFromUrl}
+                    <span>Sign in to record attendance</span>
+                  </strong>
+                  <p>Sign in with your member credentials below to mark yourself present.</p>
+                </div>
+              )}
+
+              {loginError && (
+                <div className="portal-alert portal-alert--error" role="alert">
+                  {loginError}
+                </div>
+              )}
+
+              <form onSubmit={(e) => void handleSignIn(e)}>
+                <div className="form-field">
+                  <label htmlFor="portal-email">Registered email</label>
+                  <input
+                    id="portal-email"
+                    type="email"
+                    required
+                    placeholder="you@fet.edu"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="portal-password">Password</label>
+                  <input
+                    id="portal-password"
+                    type="password"
+                    required
+                    placeholder="Your password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                  />
+                </div>
+                <div className="society-actions" style={{ marginTop: 12 }}>
+                  <button type="submit" className="society-button" disabled={signingIn}>
+                    {signingIn ? 'Signing in...' : 'Open Portal'} <ArrowRightIcon />
+                  </button>
+                </div>
+              </form>
+
+              <p style={{ marginTop: 22, fontSize: 14 }}>
+                New to FET AI Club?{' '}
+                <Link
+                  to="/connect/"
+                  style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
+                >
+                  Register here first
+                </Link>
+                .
+              </p>
+            </div>
+
+            <div className="portal-card">
+              <h3>Attendance Badge Tiers</h3>
+              <p style={{ fontSize: 14, marginTop: 8 }}>
+                Scan the session QR code each time you attend a workshop, lab, or reading session to
+                unlock club badges:
+              </p>
+              <ul className="badge-tier-list">
+                {BADGE_TIERS.map((tier) => (
+                  <li key={tier.tier}>
+                    <BadgePill tier={tier.tier} />
+                    <span>
+                      {tier.minSessions === 0 ? '0–1 sessions' : `${tier.minSessions}+ sessions`} —{' '}
+                      {tier.tagline}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : (
+          <div>
+            {/* Signed-in Member Banner */}
+            <div className="portal-header-bar">
+              <div>
+                <div className="portal-identity-row">
+                  <h2>{member.fullName}</h2>
+                  <span
+                    className={`role-pill ${
+                      member.role === 'core' || member.role === 'admin'
+                        ? 'role-pill--core'
+                        : 'role-pill--member'
+                    }`}
+                  >
+                    {member.role === 'admin'
+                      ? 'Administrator'
+                      : member.role === 'core'
+                        ? `Core Team${member.coreTitle ? ` · ${member.coreTitle}` : ''}`
+                        : 'Member'}
+                  </span>
+                  <span className={`status-pill status-pill--${member.status}`}>
+                    {member.status === 'approved'
+                      ? 'Approved'
+                      : member.status === 'pending'
+                        ? 'Pending Admin Approval'
+                        : 'Application Declined'}
+                  </span>
+                  {member.status === 'approved' && (
+                    <BadgePill tier={badge.tier} count={count} showCount />
+                  )}
+                </div>
+                <p style={{ marginTop: 8, fontSize: 14 }}>
+                  {member.email} · {member.department} · {member.yearOfStudy} · {member.trackInterest}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="society-button society-button--secondary"
+                onClick={() => void handleSignOut()}
+              >
+                Sign out
+              </button>
+            </div>
+
+            {member.status === 'pending' && (
+              <div className="society-archive-status" style={{ marginTop: 26 }}>
+                <strong>
+                  Your membership is awaiting administrator approval
+                  <span>Submitted {new Date(member.submittedAt).toLocaleDateString()}</span>
+                </strong>
+                <p>
+                  An administrator will review your registration and assign your role (Member or Core
+                  Team). Once approved, QR attendance check-in and badge progression will unlock
+                  here.
+                </p>
+              </div>
+            )}
+
+            {member.status === 'declined' && (
+              <div className="portal-alert portal-alert--error" style={{ marginTop: 26 }}>
+                Your registration was declined by an administrator. Please reach out to the Core
+                Team if you believe this was a mistake.
+              </div>
+            )}
+
+            {/* Main Member Grid */}
+            <div className="portal-grid" style={{ marginTop: 32 }}>
+              <section className="portal-card">
+                <h3>QR Session Check-In</h3>
+                <p style={{ fontSize: 14, marginTop: 8 }}>
+                  Scan the QR code projected by the session administrator (or paste the session code
+                  below) to mark yourself present.
+                </p>
+
+                {member.status === 'approved' ? (
+                  <>
+                    <div style={{ marginTop: 18 }}>
+                      <QrScannerBox
+                        initialCode={qrCodeFromUrl}
+                        onDetected={(code) => void handleCheckIn(code)}
+                      />
+                    </div>
+                    {checkInFeedback && (
+                      <div
+                        className={`portal-alert ${
+                          checkInFeedback.ok ? 'portal-alert--success' : 'portal-alert--error'
+                        }`}
+                        style={{ marginTop: 16 }}
+                      >
+                        {checkInFeedback.message}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p style={{ marginTop: 16, fontSize: 14, color: 'var(--soc-accent)' }}>
+                    Check-in is enabled automatically as soon as an admin approves your account.
+                  </p>
+                )}
+              </section>
+
+              <section className="portal-card">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <h3>Your Attendance Rank</h3>
+                  <BadgePill tier={badge.tier} />
+                </div>
+
+                <div className="portal-stat-big">
+                  <strong>{count}</strong>
+                  <span>{count === 1 ? 'session attended' : 'sessions attended'}</span>
+                </div>
+                <p style={{ fontSize: 14 }}>{badge.tagline}</p>
+
+                {badge.nextTier && badge.nextThreshold ? (
+                  <div style={{ marginTop: 18 }}>
+                    <div className="progress-banner__header">
+                      <span>Next tier: {badge.nextTier}</span>
+                      <span>
+                        {Math.max(0, badge.nextThreshold - count)} more{' '}
+                        {badge.nextThreshold - count === 1 ? 'session' : 'sessions'}
+                      </span>
+                    </div>
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${nextProgressPct}%` }} />
+                    </div>
+                  </div>
+                ) : (
+                  <p style={{ marginTop: 14, fontSize: 13, color: 'var(--soc-accent)' }}>
+                    Highest FET AI Club attendance tier unlocked!
+                  </p>
+                )}
+
+                <ul className="badge-tier-list" style={{ marginTop: 20 }}>
+                  {BADGE_TIERS.map((tier) => (
+                    <li
+                      key={tier.tier}
+                      style={{
+                        opacity: count >= tier.minSessions ? 1 : 0.48,
+                      }}
+                    >
+                      <BadgePill tier={tier.tier} />
+                      <span>
+                        {tier.minSessions === 0 ? '0–1' : `${tier.minSessions}+`} sessions
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+
+            {/* Attendance History */}
+            <section className="portal-card" style={{ marginTop: 28 }}>
+              <h3>Attendance History ({attendance.length})</h3>
+              {attendance.length === 0 ? (
+                <p style={{ fontSize: 14, marginTop: 10 }}>
+                  No sessions checked in yet. Scan an active session QR code at your next FET AI
+                  Club workshop!
+                </p>
+              ) : (
+                <ul className="material-list" style={{ marginTop: 14, marginBottom: 0 }}>
+                  {attendance.map((rec) => (
+                    <li key={rec.id} style={{ padding: '14px 0' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: 16,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <strong style={{ color: 'var(--soc-accent)' }}>{rec.sessionTitle}</strong>
+                        <span style={{ fontSize: 13, color: 'var(--soc-muted)' }}>
+                          Present · {new Date(rec.checkedInAt).toLocaleString()}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Core Team Studio (unlocked for Core Team and Admin accounts) */}
+            {member.status === 'approved' &&
+              (member.role === 'core' || member.role === 'admin') && (
+                <CoreTeamStudio member={member} />
+              )}
+
+            {/* Club Resources */}
+            <section style={{ marginTop: 42 }}>
+              <h2 style={{ fontSize: 32, marginBottom: 18 }}>Your club workspace</h2>
+              <div className="society-home-directory__pages">
+                <Link to="/quiz/">
+                  <div>
+                    <h3>Live Quiz Arena</h3>
+                    <p>Join host-led Classic, Gold Quest &amp; Crypto Hack quiz rounds by Game ID.</p>
+                  </div>
+                  <ArrowRightIcon />
+                </Link>
+                <Link to="/our-initiatives/tutorials/">
+                  <div>
+                    <h3>
+                      Tutorials ({completedTutorials}/{totalTutorials} completed)
+                    </h3>
+                    <p>Continue self-study ML &amp; LLM slide decks and concept checks.</p>
+                  </div>
+                  <ArrowRightIcon />
+                </Link>
+                <Link to="/our-initiatives/fet-labs/">
+                  <div>
+                    <h3>FET Research Labs</h3>
+                    <p>Explore the four research pillars and student project squads.</p>
+                  </div>
+                  <ArrowRightIcon />
+                </Link>
+                <Link to="/our-initiatives/opportunities/">
+                  <div>
+                    <h3>Upcoming Sessions ({upcomingCount})</h3>
+                    <p>Next: {upcomingTitle}</p>
+                  </div>
+                  <ArrowRightIcon />
+                </Link>
+                <Link to="/about-us/#core-team">
+                  <div>
+                    <h3>Meet the Core Team</h3>
+                    <p>View club facilitators coordinating workshops and labs.</p>
+                  </div>
+                  <ArrowRightIcon />
+                </Link>
+              </div>
+            </section>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

@@ -1,0 +1,784 @@
+import {
+  ARCHIVE_YEARS,
+  BLOG_POSTS,
+  CORE_TEAM_SEED,
+  JOURNAL_CLUB_ARCHIVE,
+  PUBLISHED_TUTORIALS,
+  UPCOMING_EVENTS,
+  getBadgeForCount,
+  type ArchiveYear,
+  type BadgeMeta,
+  type BlogPost,
+  type ClubEvent,
+  type CoreTeamMember,
+  type JournalEntry,
+  type TutorialItem,
+} from '../data/clubData';
+import { createEphemeralAuthClient, isSupabaseConfigured, supabase } from '../lib/supabase';
+
+export type MemberStatus = 'pending' | 'approved' | 'declined';
+export type MemberRole = 'member' | 'core' | 'admin';
+
+export interface ClubMember {
+  id: string;
+  fullName: string;
+  email: string;
+  department: string;
+  yearOfStudy: string;
+  trackInterest: string;
+  goals: string;
+  status: MemberStatus;
+  role: MemberRole;
+  coreTitle?: string;
+  submittedAt: string;
+  approvedAt?: string;
+}
+
+export interface ClubSession {
+  id: string;
+  title: string;
+  dateLabel: string;
+  location: string;
+  qrToken: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  sessionId: string;
+  sessionTitle: string;
+  memberId: string;
+  memberEmail: string;
+  memberName: string;
+  checkedInAt: string;
+}
+
+export interface CheckInResult {
+  ok: boolean;
+  message: string;
+  sessionTitle?: string;
+  newCount?: number;
+  badge?: BadgeMeta;
+}
+
+export function extractQrToken(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return '';
+  try {
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      const url = new URL(trimmed);
+      const param = url.searchParams.get('code');
+      if (param) return param.trim().toUpperCase();
+    }
+  } catch {
+    // Fall back to regex/raw
+  }
+  const match = trimmed.match(/code=([A-Za-z0-9_-]+)/i);
+  if (match?.[1]) return match[1].trim().toUpperCase();
+  return trimmed.toUpperCase();
+}
+
+function makeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'FC';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function mapProfileRow(row: Record<string, unknown>): ClubMember {
+  return {
+    id: String(row.id),
+    fullName: String(row.full_name ?? ''),
+    email: String(row.email ?? ''),
+    department: String(row.department ?? ''),
+    yearOfStudy: String(row.year_of_study ?? ''),
+    trackInterest: String(row.track_interest ?? ''),
+    goals: String(row.goals ?? ''),
+    status: (row.status as MemberStatus) ?? 'pending',
+    role: (row.role as MemberRole) ?? 'member',
+    coreTitle: row.core_title ? String(row.core_title) : undefined,
+    submittedAt: String(row.submitted_at ?? new Date().toISOString()),
+    approvedAt: row.approved_at ? String(row.approved_at) : undefined,
+  };
+}
+
+/**
+ * Pure Supabase service layer — zero browser localStorage database.
+ */
+export const clubDataService = {
+  isBackendConnected(): boolean {
+    return isSupabaseConfigured && supabase !== null;
+  },
+
+  // ---------- Static Reference Archives ----------
+  getArchiveYears(): ArchiveYear[] {
+    return ARCHIVE_YEARS;
+  },
+
+  getArchiveBySlug(yearSlug: string): ArchiveYear | undefined {
+    return ARCHIVE_YEARS.find((y) => y.slug === yearSlug);
+  },
+
+  // ---------- Auth & Current User Profile ----------
+  async signUpMember(payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    department: string;
+    yearOfStudy: string;
+    trackInterest: string;
+    goals: string;
+  }): Promise<{ ok: boolean; message: string; member?: ClubMember; needsEmailConfirm?: boolean }> {
+    if (!supabase) {
+      return {
+        ok: false,
+        message: 'Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.',
+      };
+    }
+
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password: payload.password,
+      options: {
+        data: {
+          full_name: payload.fullName.trim(),
+          department: payload.department,
+          year_of_study: payload.yearOfStudy,
+          track_interest: payload.trackInterest,
+          goals: payload.goals.trim(),
+        },
+      },
+    });
+
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+
+    if (data.user && data.session) {
+      const profile = await this.getCurrentProfile();
+      return {
+        ok: true,
+        message: 'Registration submitted and signed in!',
+        member: profile ?? undefined,
+      };
+    }
+
+    return {
+      ok: true,
+      needsEmailConfirm: true,
+      message:
+        'Registration submitted! Check your email to confirm your account (or wait for admin approval if email confirmation is disabled).',
+    };
+  },
+
+  async signInWithPassword(
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; message: string; member?: ClubMember }> {
+    if (!supabase) {
+      return { ok: false, message: 'Supabase is not configured yet.' };
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+
+    const profile = await this.getCurrentProfile();
+    if (!profile) {
+      return {
+        ok: false,
+        message: 'Signed in, but no profile record was found in public.profiles.',
+      };
+    }
+
+    return { ok: true, message: 'Signed in.', member: profile };
+  },
+
+  async signOut(): Promise<void> {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  },
+
+  async getCurrentProfile(): Promise<ClubMember | null> {
+    if (!supabase) return null;
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return null;
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userData.user.id)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return mapProfileRow(data as Record<string, unknown>);
+  },
+
+  // ---------- Public Core Team ----------
+  async getCoreTeam(): Promise<CoreTeamMember[]> {
+    if (!supabase) return CORE_TEAM_SEED;
+
+    const { data, error } = await supabase.rpc('get_public_core_team');
+    if (error || !data) return CORE_TEAM_SEED;
+
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      role: String(r.role),
+      department: String(r.department),
+      initials: String(r.initials),
+    }));
+  },
+
+  async addCoreTeamMember(input: {
+    name: string;
+    role: string;
+    department: string;
+    initials?: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    const { error } = await supabase.from('core_team_entries').insert({
+      name: input.name.trim(),
+      role: input.role.trim(),
+      department: input.department.trim(),
+      initials: (input.initials?.trim() || makeInitials(input.name)).toUpperCase(),
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
+  async removeCoreTeamMember(id: string): Promise<void> {
+    if (!supabase) return;
+    if (id.startsWith('core-acc-')) {
+      const userId = id.replace('core-acc-', '');
+      await this.updateMemberRole(userId, 'member');
+      return;
+    }
+    await supabase.from('core_team_entries').delete().eq('id', id);
+  },
+
+  // ---------- Admin-Only Member Management ----------
+  async getAllMembersForAdmin(): Promise<ClubMember[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('submitted_at', { ascending: false });
+
+    if (error || !data) return [];
+    return (data as Array<Record<string, unknown>>).map(mapProfileRow);
+  },
+
+  async getAllMemberAttendanceCountsForAdmin(): Promise<Record<string, number>> {
+    if (!supabase) return {};
+    const { data, error } = await supabase.from('attendance').select('member_id');
+    if (error || !data) return {};
+    const counts: Record<string, number> = {};
+    for (const row of data as Array<{ member_id: string }>) {
+      counts[row.member_id] = (counts[row.member_id] ?? 0) + 1;
+    }
+    return counts;
+  },
+
+  async adminCreateAccount(payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    department: string;
+    yearOfStudy: string;
+    trackInterest: string;
+    role: 'member' | 'core';
+    coreTitle?: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    if (!supabase) return { ok: false, message: 'Supabase not configured.' };
+    const eph = createEphemeralAuthClient();
+    if (!eph) return { ok: false, message: 'Supabase client unavailable.' };
+
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const { data, error } = await eph.auth.signUp({
+      email: cleanEmail,
+      password: payload.password,
+      options: {
+        data: {
+          full_name: payload.fullName.trim(),
+          department: payload.department,
+          year_of_study: payload.yearOfStudy,
+          track_interest: payload.trackInterest,
+          goals: 'Created by club administrator.',
+        },
+      },
+    });
+
+    if (error || !data.user) {
+      return { ok: false, message: error?.message || 'Could not create user account.' };
+    }
+
+    // Update profile immediately as approved with chosen role using Admin session
+    const { error: upErr } = await supabase
+      .from('profiles')
+      .update({
+        status: 'approved',
+        role: payload.role,
+        core_title:
+          payload.role === 'core'
+            ? payload.coreTitle?.trim() || 'Core Team Facilitator'
+            : null,
+        approved_at: new Date().toISOString(),
+      })
+      .eq('id', data.user.id);
+
+    if (upErr) {
+      return {
+        ok: false,
+        message: `Auth user created, but updating profile failed: ${upErr.message}`,
+      };
+    }
+
+    return {
+      ok: true,
+      message: `Created and approved ${payload.fullName.trim()} as ${
+        payload.role === 'core' ? 'Core Team' : 'Member'
+      }.`,
+    };
+  },
+
+  async updateMemberStatus(
+    memberId: string,
+    status: MemberStatus,
+    role?: MemberRole,
+    coreTitle?: string
+  ): Promise<void> {
+    if (!supabase) return;
+    const updatePayload: Record<string, unknown> = { status };
+    if (status === 'approved') {
+      updatePayload.approved_at = new Date().toISOString();
+    }
+    if (role) {
+      updatePayload.role = role;
+      updatePayload.core_title =
+        role === 'core' ? coreTitle?.trim() || 'Core Team Facilitator' : null;
+    }
+    await supabase.from('profiles').update(updatePayload).eq('id', memberId);
+  },
+
+  async updateMemberRole(memberId: string, role: MemberRole, coreTitle?: string): Promise<void> {
+    if (!supabase) return;
+    await supabase
+      .from('profiles')
+      .update({
+        role,
+        core_title: role === 'core' ? coreTitle?.trim() || 'Core Team Facilitator' : null,
+      })
+      .eq('id', memberId);
+  },
+
+  async removeMemberProfile(memberId: string): Promise<void> {
+    if (!supabase) return;
+    await supabase.from('profiles').delete().eq('id', memberId);
+  },
+
+  // ---------- Sessions & QR Attendance ----------
+  async getSessions(): Promise<ClubSession[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('sessions')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error || !data) return [];
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+      dateLabel: String(r.date_label),
+      location: String(r.location),
+      qrToken: String(r.qr_token),
+      active: Boolean(r.active),
+      createdAt: String(r.created_at),
+    }));
+  },
+
+  async createSession(input: {
+    title: string;
+    dateLabel: string;
+    location: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    const { data: userData } = await supabase.auth.getUser();
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const prefix =
+      input.title
+        .replace(/[^A-Za-z]/g, '')
+        .slice(0, 4)
+        .toUpperCase() || 'SESS';
+
+    const { error } = await supabase.from('sessions').insert({
+      title: input.title.trim(),
+      date_label: input.dateLabel.trim(),
+      location: input.location.trim(),
+      qr_token: `FET-${prefix}-${randomSuffix}`,
+      active: true,
+      created_by: userData.user?.id ?? null,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
+  async toggleSessionActive(sessionId: string, currentActive: boolean): Promise<void> {
+    if (!supabase) return;
+    await supabase.from('sessions').update({ active: !currentActive }).eq('id', sessionId);
+  },
+
+  async regenerateSessionToken(sessionId: string, currentToken: string): Promise<void> {
+    if (!supabase) return;
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const base = currentToken.split('-').slice(0, 2).join('-') || 'FET-SESS';
+    await supabase
+      .from('sessions')
+      .update({ qr_token: `${base}-${randomSuffix}` })
+      .eq('id', sessionId);
+  },
+
+  async getMyAttendance(): Promise<AttendanceRecord[]> {
+    if (!supabase) return [];
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return [];
+
+    const { data, error } = await supabase
+      .from('attendance')
+      .select('id, session_id, member_id, checked_in_at, sessions(title)')
+      .eq('member_id', userData.user.id)
+      .order('checked_in_at', { ascending: false });
+
+    if (error || !data) return [];
+    return (data as Array<Record<string, unknown>>).map((r) => {
+      const sess = r.sessions as { title?: string } | null;
+      return {
+        id: String(r.id),
+        sessionId: String(r.session_id),
+        sessionTitle: sess?.title ?? 'Club Session',
+        memberId: String(r.member_id),
+        memberEmail: userData.user?.email ?? '',
+        memberName: '',
+        checkedInAt: String(r.checked_in_at),
+      };
+    });
+  },
+
+  async getSessionAttendanceForAdmin(sessionId: string): Promise<AttendanceRecord[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('attendance')
+      .select('id, session_id, member_id, checked_in_at, profiles(full_name, email)')
+      .eq('session_id', sessionId)
+      .order('checked_in_at', { ascending: false });
+
+    if (error || !data) return [];
+    return (data as Array<Record<string, unknown>>).map((r) => {
+      const prof = r.profiles as { full_name?: string; email?: string } | null;
+      return {
+        id: String(r.id),
+        sessionId: String(r.session_id),
+        sessionTitle: '',
+        memberId: String(r.member_id),
+        memberEmail: prof?.email ?? '',
+        memberName: prof?.full_name ?? 'Member',
+        checkedInAt: String(r.checked_in_at),
+      };
+    });
+  },
+
+  async checkInWithQrCode(rawCodeOrUrl: string): Promise<CheckInResult> {
+    if (!supabase) {
+      return { ok: false, message: 'Supabase is not configured yet.' };
+    }
+    const token = extractQrToken(rawCodeOrUrl);
+    if (!token) {
+      return { ok: false, message: 'Please scan or enter a valid session QR code.' };
+    }
+
+    const { data, error } = await supabase.rpc('check_in_with_qr', {
+      raw_token: token,
+    });
+
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+
+    const res = data as {
+      ok?: boolean;
+      message?: string;
+      session_title?: string;
+      total_count?: number;
+    };
+    const count = res.total_count ?? 0;
+    return {
+      ok: Boolean(res.ok),
+      message: res.message ?? 'Check-in processed.',
+      sessionTitle: res.session_title,
+      newCount: count,
+      badge: getBadgeForCount(count),
+    };
+  },
+
+  getBadgeMeta(count: number): BadgeMeta {
+    return getBadgeForCount(count);
+  },
+
+  // ---------- Content Catalogs (Supabase with fallback seed when unconfigured) ----------
+  async getTutorials(): Promise<TutorialItem[]> {
+    if (!supabase) return PUBLISHED_TUTORIALS;
+    const { data, error } = await supabase
+      .from('tutorials')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error || !data || data.length === 0) return PUBLISHED_TUTORIALS;
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      slug: String(r.slug),
+      title: String(r.title),
+      metadata: String(r.metadata),
+      category: r.category as TutorialItem['category'],
+      series: String(r.series),
+      sessionLabel: String(r.session_label),
+      summary: String(r.summary),
+      slides: (r.slides as TutorialItem['slides']) ?? [],
+      conceptCheck: r.concept_check as TutorialItem['conceptCheck'],
+    }));
+  },
+
+  async getTutorialBySlug(slug: string): Promise<TutorialItem | undefined> {
+    const all = await this.getTutorials();
+    return all.find((t) => t.slug === slug);
+  },
+
+  async addTutorial(input: {
+    title: string;
+    category: TutorialItem['category'];
+    series: string;
+    summary: string;
+    slideHeading: string;
+    slideBody: string;
+    codeSnippet?: string;
+    question: string;
+    options: [string, string, string];
+    correctIndex: number;
+    explanation: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    const { data: userData } = await supabase.auth.getUser();
+    const slug = `${
+      input.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'tutorial'
+    }-${Date.now().toString().slice(-4)}`;
+
+    const { error } = await supabase.from('tutorials').insert({
+      slug,
+      title: input.title.trim(),
+      metadata: `${input.series.trim() || '2026/27'} · Core Team Session`,
+      category: input.category,
+      series: input.series.trim() || 'FET AI Club Series',
+      session_label: 'Workshop Module',
+      summary: input.summary.trim(),
+      slides: [
+        {
+          kicker: 'Slide 01 · Core Concepts',
+          heading: input.slideHeading.trim() || input.title.trim(),
+          paragraphs: input.slideBody
+            .split('\n')
+            .map((p) => p.trim())
+            .filter(Boolean),
+          code: input.codeSnippet?.trim() || undefined,
+        },
+      ],
+      concept_check: {
+        question: input.question.trim(),
+        options: input.options,
+        correctIndex: input.correctIndex,
+        explanation: input.explanation.trim(),
+      },
+      created_by: userData.user?.id ?? null,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
+  async getCompletedTutorialSlugs(): Promise<string[]> {
+    if (!supabase) return [];
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return [];
+    const { data, error } = await supabase
+      .from('tutorial_progress')
+      .select('tutorial_slug')
+      .eq('user_id', userData.user.id);
+    if (error || !data) return [];
+    return (data as Array<{ tutorial_slug: string }>).map((r) => r.tutorial_slug);
+  },
+
+  async toggleTutorialCompleted(slug: string): Promise<string[]> {
+    if (!supabase) return [];
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return [];
+
+    const existing = await this.getCompletedTutorialSlugs();
+    if (existing.includes(slug)) {
+      await supabase
+        .from('tutorial_progress')
+        .delete()
+        .eq('user_id', userData.user.id)
+        .eq('tutorial_slug', slug);
+      return existing.filter((s) => s !== slug);
+    }
+
+    await supabase.from('tutorial_progress').insert({
+      user_id: userData.user.id,
+      tutorial_slug: slug,
+    });
+    return [...existing, slug];
+  },
+
+  async getEvents(): Promise<ClubEvent[]> {
+    if (!supabase) return UPCOMING_EVENTS;
+    const { data, error } = await supabase
+      .from('events')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error || !data || data.length === 0) return UPCOMING_EVENTS;
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+      date: String(r.date_label),
+      location: String(r.location),
+      track: String(r.track),
+      description: String(r.description),
+    }));
+  },
+
+  async addEvent(input: {
+    title: string;
+    date: string;
+    location: string;
+    track: string;
+    description: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    const { data: userData } = await supabase.auth.getUser();
+    const { error } = await supabase.from('events').insert({
+      title: input.title.trim(),
+      date_label: input.date.trim(),
+      location: input.location.trim(),
+      track: input.track.trim() || 'Workshop',
+      description: input.description.trim(),
+      created_by: userData.user?.id ?? null,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
+  async getJournalEntries(): Promise<JournalEntry[]> {
+    if (!supabase) return JOURNAL_CLUB_ARCHIVE;
+    const { data, error } = await supabase
+      .from('journal_entries')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error || !data || data.length === 0) return JOURNAL_CLUB_ARCHIVE;
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      title: String(r.title),
+      paper: String(r.paper),
+      date: String(r.date_label),
+      presenter: String(r.presenter),
+      summary: String(r.summary),
+    }));
+  },
+
+  async addJournalEntry(input: {
+    title: string;
+    paper: string;
+    date: string;
+    presenter: string;
+    summary: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    const { data: userData } = await supabase.auth.getUser();
+    const { error } = await supabase.from('journal_entries').insert({
+      title: input.title.trim(),
+      paper: input.paper.trim(),
+      date_label: input.date.trim(),
+      presenter: input.presenter.trim(),
+      summary: input.summary.trim(),
+      created_by: userData.user?.id ?? null,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
+  async getBlogPosts(): Promise<BlogPost[]> {
+    if (!supabase) return BLOG_POSTS;
+    const { data, error } = await supabase
+      .from('blog_posts')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error || !data || data.length === 0) return BLOG_POSTS;
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      slug: String(r.slug),
+      title: String(r.title),
+      date: String(r.published_date),
+      readTime: String(r.read_time),
+      author: String(r.author),
+      role: String(r.role),
+      excerpt: String(r.excerpt),
+      body: (r.body as string[]) ?? [],
+    }));
+  },
+
+  async getBlogPostBySlug(slug: string): Promise<BlogPost | undefined> {
+    const all = await this.getBlogPosts();
+    return all.find((p) => p.slug === slug);
+  },
+
+  async addBlogPost(input: {
+    title: string;
+    author: string;
+    role: string;
+    readTime: string;
+    excerpt: string;
+    bodyText: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    const { data: userData } = await supabase.auth.getUser();
+    const baseSlug =
+      input.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'essay';
+    const paragraphs = input.bodyText
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    const { error } = await supabase.from('blog_posts').insert({
+      slug: `${baseSlug}-${Date.now().toString().slice(-4)}`,
+      title: input.title.trim(),
+      published_date: new Date().toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }),
+      read_time: input.readTime.trim() || '4 min read',
+      author: input.author.trim(),
+      role: input.role.trim() || 'Core Team, FET AI Club',
+      excerpt: input.excerpt.trim(),
+      body: paragraphs.length > 0 ? paragraphs : [input.excerpt.trim()],
+      created_by: userData.user?.id ?? null,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
+  async deleteBlogPost(slug: string): Promise<void> {
+    if (!supabase) return;
+    await supabase.from('blog_posts').delete().eq('slug', slug);
+  },
+};

@@ -1,0 +1,1054 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { AdminQuizTab } from '../components/AdminQuizTab';
+import { BadgePill } from '../components/BadgePill';
+import { ArrowRightIcon } from '../components/Icons';
+import { OrbitalField } from '../components/OrbitalField';
+import { QrCodeSvg } from '../components/QrCodeSvg';
+import type { CoreTeamMember } from '../data/clubData';
+import { Link } from '../router/Router';
+import {
+  clubDataService,
+  type AttendanceRecord,
+  type ClubMember,
+  type ClubSession,
+  type MemberRole,
+} from '../services/clubDataService';
+
+type AdminTab = 'members' | 'attendance' | 'core-team' | 'quizzes';
+
+export function AdminPage() {
+  const [loading, setLoading] = useState(true);
+  const [adminProfile, setAdminProfile] = useState<ClubMember | null>(null);
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const [tab, setTab] = useState<AdminTab>('members');
+  const [members, setMembers] = useState<ClubMember[]>([]);
+  const [attendanceCounts, setAttendanceCounts] = useState<Record<string, number>>({});
+  const [coreTeam, setCoreTeam] = useState<CoreTeamMember[]>([]);
+  const [sessions, setSessions] = useState<ClubSession[]>([]);
+  const [activeSessionAttendees, setActiveSessionAttendees] = useState<AttendanceRecord[]>([]);
+
+  // Member filters & manual add form
+  const [memberSearch, setMemberSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'declined'>(
+    'all'
+  );
+  const [pendingCoreTitles, setPendingCoreTitles] = useState<Record<string, string>>({});
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newDept, setNewDept] = useState('Computer Engineering');
+  const [newYear, setNewYear] = useState('Year 2');
+  const [newTrack, setNewTrack] = useState('Tutorials & Workshops');
+  const [newRole, setNewRole] = useState<'member' | 'core'>('member');
+  const [newCoreTitle, setNewCoreTitle] = useState('Workshop Facilitator');
+  const [addMemberNotice, setAddMemberNotice] = useState<string | null>(null);
+
+  // Core Team standalone form
+  const [ctName, setCtName] = useState('');
+  const [ctRole, setCtRole] = useState('');
+  const [ctDept, setCtDept] = useState('Computer Engineering');
+  const [ctInitials, setCtInitials] = useState('');
+
+  // Session & QR Generator state
+  const [sessTitle, setSessTitle] = useState('');
+  const [sessDate, setSessDate] = useState('Thursday · 17:30');
+  const [sessLocation, setSessLocation] = useState('FET Lecture Hall B');
+  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
+  const [copiedCheckinUrl, setCopiedCheckinUrl] = useState(false);
+
+  const backendReady = clubDataService.isBackendConnected();
+
+  const refreshAll = async () => {
+    const [mList, counts, ct, sess] = await Promise.all([
+      clubDataService.getAllMembersForAdmin(),
+      clubDataService.getAllMemberAttendanceCountsForAdmin(),
+      clubDataService.getCoreTeam(),
+      clubDataService.getSessions(),
+    ]);
+    setMembers(mList);
+    setAttendanceCounts(counts);
+    setCoreTeam(ct);
+    setSessions(sess);
+    const targetId = selectedSessionId || sess[0]?.id || '';
+    if (targetId) {
+      setSelectedSessionId(targetId);
+      setActiveSessionAttendees(await clubDataService.getSessionAttendanceForAdmin(targetId));
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    clubDataService.getCurrentProfile().then(async (prof) => {
+      if (!active) return;
+      if (prof && prof.status === 'approved' && prof.role === 'admin') {
+        setAdminProfile(prof);
+        await refreshAll();
+      } else {
+        setAdminProfile(prof);
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSessionId || adminProfile?.role !== 'admin') return;
+    void clubDataService
+      .getSessionAttendanceForAdmin(selectedSessionId)
+      .then(setActiveSessionAttendees);
+  }, [selectedSessionId, adminProfile?.role]);
+
+  const handleAdminLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setSigningIn(true);
+    const res = await clubDataService.signInWithPassword(emailInput, passwordInput);
+    setSigningIn(false);
+
+    if (!res.ok || !res.member) {
+      setAuthError(res.message);
+      return;
+    }
+
+    if (res.member.role !== 'admin' || res.member.status !== 'approved') {
+      setAuthError(
+        'Signed in, but this account does not have Administrator privileges (role = "admin").'
+      );
+      setAdminProfile(res.member);
+      return;
+    }
+
+    setAdminProfile(res.member);
+    setEmailInput('');
+    setPasswordInput('');
+    await refreshAll();
+  };
+
+  const handleAddMember = async (e: FormEvent) => {
+    e.preventDefault();
+    setAddMemberNotice(null);
+    if (!newName.trim() || !newEmail.trim() || newPassword.length < 6) {
+      setAddMemberNotice('Please provide name, email, and a password of at least 6 characters.');
+      return;
+    }
+    const res = await clubDataService.adminCreateAccount({
+      fullName: newName,
+      email: newEmail,
+      password: newPassword,
+      department: newDept,
+      yearOfStudy: newYear,
+      trackInterest: newTrack,
+      role: newRole,
+      coreTitle: newRole === 'core' ? newCoreTitle : undefined,
+    });
+    setAddMemberNotice(res.message);
+    if (res.ok) {
+      setNewName('');
+      setNewEmail('');
+      setNewPassword('');
+      await refreshAll();
+    }
+  };
+
+  const handleAddCoreTeam = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!ctName.trim() || !ctRole.trim()) return;
+    await clubDataService.addCoreTeamMember({
+      name: ctName,
+      role: ctRole,
+      department: ctDept,
+      initials: ctInitials,
+    });
+    setCtName('');
+    setCtRole('');
+    setCtInitials('');
+    setCoreTeam(await clubDataService.getCoreTeam());
+  };
+
+  const handleCreateSession = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!sessTitle.trim()) return;
+    const res = await clubDataService.createSession({
+      title: sessTitle,
+      dateLabel: sessDate,
+      location: sessLocation,
+    });
+    if (res.ok) {
+      setSessTitle('');
+      const updated = await clubDataService.getSessions();
+      setSessions(updated);
+      if (updated[0]) setSelectedSessionId(updated[0].id);
+    }
+  };
+
+  const isAuthorizedAdmin =
+    Boolean(adminProfile && adminProfile.status === 'approved' && adminProfile.role === 'admin');
+
+  const pendingMembers = members.filter((m) => m.status === 'pending');
+  const filteredMembers = members.filter((m) => {
+    const statusOk = statusFilter === 'all' || m.status === statusFilter;
+    const q = memberSearch.trim().toLowerCase();
+    const searchOk =
+      !q ||
+      m.fullName.toLowerCase().includes(q) ||
+      m.email.toLowerCase().includes(q) ||
+      m.department.toLowerCase().includes(q) ||
+      m.role.toLowerCase().includes(q);
+    return statusOk && searchOk;
+  });
+
+  const activeSession = sessions.find((s) => s.id === selectedSessionId) ?? sessions[0];
+  const sessionCheckinUrl = activeSession
+    ? `${window.location.origin}/checkin/?code=${encodeURIComponent(activeSession.qrToken)}`
+    : '';
+  const totalCheckins = Object.values(attendanceCounts).reduce((sum, n) => sum + n, 0);
+
+  return (
+    <main className="society-page">
+      <header className="society-hero">
+        <OrbitalField compact />
+        <div className="society-hero__copy">
+          <h1>Admin Console</h1>
+          <p>
+            Approve registrations as Member or Core Team, manage the private club directory, appoint
+            facilitators, generate QR session codes, and host live Blooket-style quizzes.
+          </p>
+        </div>
+      </header>
+
+      <section className="society-section society-section--first">
+        {!backendReady && (
+          <div className="society-archive-status" style={{ marginBottom: 28 }}>
+            <strong>
+              Supabase connection required
+              <span>Configure .env</span>
+            </strong>
+            <p>
+              Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in{' '}
+              <code>.env</code> and execute <code>supabase/schema.sql</code> to use Admin Console.
+            </p>
+          </div>
+        )}
+
+        {loading ? (
+          <p>Checking administrator session...</p>
+        ) : !isAuthorizedAdmin ? (
+          <div style={{ maxWidth: 540 }}>
+            <h2 style={{ marginBottom: 14 }}>Administrator sign in</h2>
+            <p style={{ marginBottom: 22 }}>
+              Sign in with an approved Supabase account whose profile role is{' '}
+              <code style={{ fontFamily: 'var(--font-mono)' }}>admin</code>.
+            </p>
+
+            {authError && (
+              <div className="portal-alert portal-alert--error" role="alert">
+                {authError}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleAdminLogin(e)}>
+              <div className="form-field">
+                <label htmlFor="admin-email">Admin email</label>
+                <input
+                  id="admin-email"
+                  type="email"
+                  required
+                  placeholder="admin@fet.edu"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="admin-password">Password</label>
+                <input
+                  id="admin-password"
+                  type="password"
+                  required
+                  placeholder="Enter password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                />
+              </div>
+
+              <div className="society-actions" style={{ marginTop: 12 }}>
+                <button type="submit" className="society-button" disabled={signingIn}>
+                  {signingIn ? 'Signing in...' : 'Unlock Admin Console'} <ArrowRightIcon />
+                </button>
+              </div>
+            </form>
+
+            <div className="provenance-box" style={{ marginTop: 28 }}>
+              <p>
+                <strong>First-time Admin setup:</strong> Sign up normally on{' '}
+                <Link to="/connect/" style={{ textDecoration: 'underline' }}>
+                  Join &amp; Connect
+                </Link>
+                , then run the promotion SQL at the bottom of <code>supabase/schema.sql</code> in
+                Supabase SQL Editor to set your account to <code>role = 'admin'</code>.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div>
+            {/* Top summary & sign out */}
+            <div className="portal-header-bar">
+              <div className="tutorial-filter-pills" role="tablist" aria-label="Admin sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'members'}
+                  className={`filter-pill${tab === 'members' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('members')}
+                >
+                  Members &amp; Approvals ({members.length})
+                  {pendingMembers.length > 0 ? ` · ${pendingMembers.length} pending` : ''}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'attendance'}
+                  className={`filter-pill${tab === 'attendance' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('attendance')}
+                >
+                  QR Attendance ({sessions.length} sessions)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'core-team'}
+                  className={`filter-pill${tab === 'core-team' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('core-team')}
+                >
+                  Core Team Facilitators ({coreTeam.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'quizzes'}
+                  className={`filter-pill${tab === 'quizzes' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('quizzes')}
+                >
+                  Quiz Games (Host)
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="society-button society-button--secondary"
+                onClick={async () => {
+                  await clubDataService.signOut();
+                  setAdminProfile(null);
+                }}
+              >
+                Sign out Admin
+              </button>
+            </div>
+
+            {/* Admin KPI strip */}
+            <div className="pulse-metrics" style={{ marginTop: 24 }}>
+              <div className="pulse-metric">
+                <div className="pulse-metric__value">{members.length}</div>
+                <div className="pulse-metric__label">Total accounts (admin-only)</div>
+              </div>
+              <div className="pulse-metric">
+                <div className="pulse-metric__value">{pendingMembers.length}</div>
+                <div className="pulse-metric__label">Pending approvals</div>
+              </div>
+              <div className="pulse-metric">
+                <div className="pulse-metric__value">{coreTeam.length}</div>
+                <div className="pulse-metric__label">Public Core Team facilitators</div>
+              </div>
+              <div className="pulse-metric">
+                <div className="pulse-metric__value">{totalCheckins}</div>
+                <div className="pulse-metric__label">Total QR check-ins logged</div>
+              </div>
+            </div>
+
+            {/* TAB 1: MEMBERS & APPROVALS */}
+            {tab === 'members' && (
+              <div style={{ marginTop: 32 }}>
+                {pendingMembers.length > 0 && (
+                  <div className="portal-card" style={{ marginBottom: 32 }}>
+                    <h3>Pending Registration Approvals ({pendingMembers.length})</h3>
+                    <p style={{ fontSize: 13, marginTop: 6 }}>
+                      Decide whether each applicant joins as a regular <strong>Member</strong> or
+                      as a <strong>Core Team</strong> facilitator.
+                    </p>
+                    <ul className="material-list" style={{ marginTop: 14, marginBottom: 0 }}>
+                      {pendingMembers.map((m) => (
+                        <li key={m.id} className="admin-member-row">
+                          <div style={{ flex: 1, minWidth: 220 }}>
+                            <strong style={{ color: 'var(--soc-accent)' }}>{m.fullName}</strong>
+                            <span className="material-metadata">
+                              {m.email} · {m.department} · {m.yearOfStudy} · {m.trackInterest}
+                            </span>
+                            {m.goals && (
+                              <p style={{ fontSize: 13, marginTop: 6 }}>Goal: {m.goals}</p>
+                            )}
+                            <div style={{ marginTop: 10 }}>
+                              <input
+                                type="text"
+                                aria-label={`Optional Core Team title for ${m.fullName}`}
+                                placeholder="Core Team title if promoted (e.g. Workshop Lead)"
+                                value={pendingCoreTitles[m.id] ?? ''}
+                                onChange={(e) =>
+                                  setPendingCoreTitles((prev) => ({
+                                    ...prev,
+                                    [m.id]: e.target.value,
+                                  }))
+                                }
+                                style={{
+                                  background: 'var(--soc-bg)',
+                                  border: '1px solid var(--soc-line)',
+                                  color: 'var(--soc-text)',
+                                  fontFamily: 'inherit',
+                                  fontSize: 13,
+                                  padding: '7px 10px',
+                                  width: 'min(100%, 340px)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <div className="admin-row-actions" style={{ flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="society-button"
+                              style={{ minHeight: 38, padding: '8px 14px' }}
+                              onClick={async () => {
+                                await clubDataService.updateMemberStatus(
+                                  m.id,
+                                  'approved',
+                                  'member'
+                                );
+                                await refreshAll();
+                              }}
+                            >
+                              Approve as Member
+                            </button>
+                            <button
+                              type="button"
+                              className="society-button society-button--secondary"
+                              style={{
+                                minHeight: 38,
+                                padding: '8px 14px',
+                                borderColor: 'var(--soc-accent)',
+                              }}
+                              onClick={async () => {
+                                await clubDataService.updateMemberStatus(
+                                  m.id,
+                                  'approved',
+                                  'core',
+                                  pendingCoreTitles[m.id] || 'Core Team Facilitator'
+                                );
+                                await refreshAll();
+                              }}
+                            >
+                              Approve as Core Team
+                            </button>
+                            <button
+                              type="button"
+                              className="completion-btn"
+                              onClick={async () => {
+                                await clubDataService.updateMemberStatus(m.id, 'declined');
+                                await refreshAll();
+                              }}
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="connect-grid">
+                  <div>
+                    <h2 style={{ fontSize: 32, marginBottom: 14 }}>All Club Accounts</h2>
+                    <p style={{ fontSize: 14, marginBottom: 18 }}>
+                      Visible exclusively to administrators via Supabase RLS. Manage Member vs Core
+                      Team roles, attendance counts, and rank badges.
+                    </p>
+
+                    <div className="tutorial-filter-bar" style={{ marginTop: 0 }}>
+                      <div className="tutorial-filter-pills">
+                        {(['all', 'approved', 'pending', 'declined'] as const).map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            className={`filter-pill${
+                              statusFilter === st ? ' filter-pill--active' : ''
+                            }`}
+                            onClick={() => setStatusFilter(st)}
+                          >
+                            {st[0].toUpperCase() + st.slice(1)}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="search"
+                        className="tutorial-search-input"
+                        placeholder="Search accounts..."
+                        value={memberSearch}
+                        onChange={(e) => setMemberSearch(e.target.value)}
+                      />
+                    </div>
+
+                    <ul className="material-list">
+                      {filteredMembers.map((m) => {
+                        const count = attendanceCounts[m.id] ?? 0;
+                        const badge = clubDataService.getBadgeMeta(count);
+                        return (
+                          <li key={m.id} className="admin-member-row">
+                            <div>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  flexWrap: 'wrap',
+                                  gap: 8,
+                                }}
+                              >
+                                <strong style={{ color: 'var(--soc-accent)' }}>{m.fullName}</strong>
+                                <span
+                                  className={`role-pill ${
+                                    m.role === 'core' || m.role === 'admin'
+                                      ? 'role-pill--core'
+                                      : 'role-pill--member'
+                                  }`}
+                                >
+                                  {m.role === 'admin'
+                                    ? 'Admin'
+                                    : m.role === 'core'
+                                      ? `Core Team${m.coreTitle ? ` · ${m.coreTitle}` : ''}`
+                                      : 'Member'}
+                                </span>
+                                <span className={`status-pill status-pill--${m.status}`}>
+                                  {m.status}
+                                </span>
+                                <BadgePill tier={badge.tier} count={count} showCount />
+                              </div>
+                              <span className="material-metadata">
+                                {m.email} · {m.department} · {m.yearOfStudy} · {m.trackInterest}
+                              </span>
+                            </div>
+                            <div className="admin-row-actions" style={{ flexWrap: 'wrap' }}>
+                              {m.status !== 'approved' && (
+                                <button
+                                  type="button"
+                                  className="completion-btn"
+                                  onClick={async () => {
+                                    await clubDataService.updateMemberStatus(m.id, 'approved');
+                                    await refreshAll();
+                                  }}
+                                >
+                                  Approve
+                                </button>
+                              )}
+                              {m.status === 'approved' && m.role !== 'admin' && (
+                                <button
+                                  type="button"
+                                  className="completion-btn"
+                                  onClick={async () => {
+                                    const nextRole: MemberRole =
+                                      m.role === 'core' ? 'member' : 'core';
+                                    await clubDataService.updateMemberRole(
+                                      m.id,
+                                      nextRole,
+                                      nextRole === 'core' ? 'Core Team Facilitator' : undefined
+                                    );
+                                    await refreshAll();
+                                  }}
+                                >
+                                  {m.role === 'core' ? 'Set as Member' : 'Promote to Core Team'}
+                                </button>
+                              )}
+                              {m.role !== 'admin' && (
+                                <button
+                                  type="button"
+                                  className="completion-btn"
+                                  onClick={async () => {
+                                    await clubDataService.removeMemberProfile(m.id);
+                                    await refreshAll();
+                                  }}
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+
+                  {/* Create Account Directly */}
+                  <div className="portal-card" style={{ alignSelf: 'start' }}>
+                    <h3>Create Account Directly</h3>
+                    <p style={{ fontSize: 14, marginTop: 8, marginBottom: 18 }}>
+                      Creates a Supabase Auth user &amp; profile immediately as{' '}
+                      <strong>Member</strong> or <strong>Core Team</strong>.
+                    </p>
+
+                    {addMemberNotice && (
+                      <div className="portal-alert portal-alert--success" style={{ marginBottom: 16 }}>
+                        {addMemberNotice}
+                      </div>
+                    )}
+
+                    <form onSubmit={(e) => void handleAddMember(e)}>
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-role">Account Role</label>
+                        <select
+                          id="adm-mem-role"
+                          value={newRole}
+                          onChange={(e) => setNewRole(e.target.value as 'member' | 'core')}
+                        >
+                          <option value="member">Member (Portal, QR Attendance, Quiz Arena)</option>
+                          <option value="core">
+                            Core Team (Full Member access + Core Team Studio)
+                          </option>
+                        </select>
+                      </div>
+
+                      {newRole === 'core' && (
+                        <div className="form-field">
+                          <label htmlFor="adm-core-title">Core Team Title</label>
+                          <input
+                            id="adm-core-title"
+                            type="text"
+                            required
+                            placeholder="e.g. Workshop Facilitator / Content Lead"
+                            value={newCoreTitle}
+                            onChange={(e) => setNewCoreTitle(e.target.value)}
+                          />
+                        </div>
+                      )}
+
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-name">Full name</label>
+                        <input
+                          id="adm-mem-name"
+                          type="text"
+                          required
+                          placeholder="e.g. Chidi O."
+                          value={newName}
+                          onChange={(e) => setNewName(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-email">Email</label>
+                        <input
+                          id="adm-mem-email"
+                          type="email"
+                          required
+                          placeholder="chidi@fet.edu"
+                          value={newEmail}
+                          onChange={(e) => setNewEmail(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-pw">Initial password (min 6 chars)</label>
+                        <input
+                          id="adm-mem-pw"
+                          type="password"
+                          required
+                          minLength={6}
+                          placeholder="Temporary password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-dept">Department</label>
+                        <select
+                          id="adm-mem-dept"
+                          value={newDept}
+                          onChange={(e) => setNewDept(e.target.value)}
+                        >
+                          <option>Computer Engineering</option>
+                          <option>Software Engineering</option>
+                          <option>Electrical &amp; Electronic Engineering</option>
+                          <option>Mechanical &amp; Industrial Engineering</option>
+                          <option>Other / Interdisciplinary</option>
+                        </select>
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-year">Year of study</label>
+                        <select
+                          id="adm-mem-year"
+                          value={newYear}
+                          onChange={(e) => setNewYear(e.target.value)}
+                        >
+                          <option>Year 1</option>
+                          <option>Year 2</option>
+                          <option>Year 3</option>
+                          <option>Year 4</option>
+                          <option>Postgraduate / MSc / PhD</option>
+                        </select>
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-track">Primary track</label>
+                        <select
+                          id="adm-mem-track"
+                          value={newTrack}
+                          onChange={(e) => setNewTrack(e.target.value)}
+                        >
+                          <option>Tutorials &amp; Workshops</option>
+                          <option>FET Labs (Research Squad)</option>
+                          <option>FET HackAI (Hackathon)</option>
+                          <option>Journal Club (Paper Reading)</option>
+                        </select>
+                      </div>
+                      <button type="submit" className="society-button">
+                        Create &amp; Approve Account <ArrowRightIcon />
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: ATTENDANCE & QR CODE GENERATOR */}
+            {tab === 'attendance' && (
+              <div style={{ marginTop: 32 }} className="connect-grid">
+                <div>
+                  <h2 style={{ fontSize: 32, marginBottom: 14 }}>Session QR Code Generator</h2>
+                  <p style={{ fontSize: 14, marginBottom: 20 }}>
+                    Project a scannable QR code on screen. Approved members check in via the{' '}
+                    <code>check_in_with_qr</code> Supabase RPC.
+                  </p>
+
+                  {activeSession && (
+                    <div className="portal-card">
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: 16,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div>
+                          <span
+                            className={`status-pill ${
+                              activeSession.active
+                                ? 'status-pill--approved'
+                                : 'status-pill--declined'
+                            }`}
+                          >
+                            {activeSession.active ? 'Check-in Open' : 'Check-in Closed'}
+                          </span>
+                          <h3 style={{ marginTop: 10 }}>{activeSession.title}</h3>
+                          <p style={{ fontSize: 13, marginTop: 4 }}>
+                            {activeSession.dateLabel} · {activeSession.location}
+                          </p>
+                        </div>
+                        <QrCodeSvg value={sessionCheckinUrl} size={196} />
+                      </div>
+
+                      <div className="address-box" style={{ marginTop: 18 }}>
+                        <code>{activeSession.qrToken}</code>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(sessionCheckinUrl);
+                              setCopiedCheckinUrl(true);
+                              setTimeout(() => setCopiedCheckinUrl(false), 1800);
+                            } catch {
+                              setCopiedCheckinUrl(false);
+                            }
+                          }}
+                        >
+                          {copiedCheckinUrl ? 'Copied link' : 'Copy scan link'}
+                        </button>
+                      </div>
+
+                      <div className="society-actions" style={{ marginTop: 18 }}>
+                        <button
+                          type="button"
+                          className="society-button society-button--secondary"
+                          onClick={async () => {
+                            await clubDataService.toggleSessionActive(
+                              activeSession.id,
+                              activeSession.active
+                            );
+                            await refreshAll();
+                          }}
+                        >
+                          {activeSession.active ? 'Close Check-in' : 'Reopen Check-in'}
+                        </button>
+                        <button
+                          type="button"
+                          className="society-button society-button--secondary"
+                          onClick={async () => {
+                            await clubDataService.regenerateSessionToken(
+                              activeSession.id,
+                              activeSession.qrToken
+                            );
+                            await refreshAll();
+                          }}
+                        >
+                          Rotate QR Code
+                        </button>
+                        <Link
+                          className="society-text-link"
+                          to={`/checkin/?code=${encodeURIComponent(activeSession.qrToken)}`}
+                        >
+                          Test scan in Member Portal <ArrowRightIcon />
+                        </Link>
+                      </div>
+
+                      <div
+                        style={{
+                          marginTop: 26,
+                          borderTop: '1px solid var(--soc-line)',
+                          paddingTop: 18,
+                        }}
+                      >
+                        <h4>Marked Present ({activeSessionAttendees.length})</h4>
+                        {activeSessionAttendees.length === 0 ? (
+                          <p style={{ fontSize: 13, marginTop: 8 }}>
+                            No check-ins recorded for this session yet.
+                          </p>
+                        ) : (
+                          <ul className="material-list" style={{ marginTop: 10, marginBottom: 0 }}>
+                            {activeSessionAttendees.map((rec) => {
+                              const count = attendanceCounts[rec.memberId] ?? 1;
+                              const badge = clubDataService.getBadgeMeta(count);
+                              return (
+                                <li key={rec.id} style={{ padding: '12px 0' }}>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: 12,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 10,
+                                      }}
+                                    >
+                                      <strong style={{ color: 'var(--soc-accent)' }}>
+                                        {rec.memberName}
+                                      </strong>
+                                      <BadgePill tier={badge.tier} count={count} showCount />
+                                    </span>
+                                    <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>
+                                      {new Date(rec.checkedInAt).toLocaleTimeString()}
+                                    </span>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="portal-card" style={{ marginBottom: 24 }}>
+                    <h3>Create New Session &amp; QR</h3>
+                    <form onSubmit={(e) => void handleCreateSession(e)} style={{ marginTop: 16 }}>
+                      <div className="form-field">
+                        <label htmlFor="sess-title">Session title</label>
+                        <input
+                          id="sess-title"
+                          type="text"
+                          required
+                          placeholder="e.g. Transformers & Attention Lab"
+                          value={sessTitle}
+                          onChange={(e) => setSessTitle(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="sess-date">Date / schedule label</label>
+                        <input
+                          id="sess-date"
+                          type="text"
+                          required
+                          value={sessDate}
+                          onChange={(e) => setSessDate(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="sess-loc">Room / location</label>
+                        <input
+                          id="sess-loc"
+                          type="text"
+                          required
+                          value={sessLocation}
+                          onChange={(e) => setSessLocation(e.target.value)}
+                        />
+                      </div>
+                      <button type="submit" className="society-button">
+                        Generate Session QR <ArrowRightIcon />
+                      </button>
+                    </form>
+                  </div>
+
+                  <div className="portal-card">
+                    <h3>All Sessions ({sessions.length})</h3>
+                    <ul className="material-list" style={{ marginTop: 12, marginBottom: 0 }}>
+                      {sessions.map((s) => {
+                        const isSelected = s.id === activeSession?.id;
+                        return (
+                          <li key={s.id} style={{ padding: '12px 0' }}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSessionId(s.id)}
+                              style={{
+                                width: '100%',
+                                textAlign: 'left',
+                                background: isSelected ? 'var(--soc-surface)' : 'transparent',
+                                border: isSelected
+                                  ? '1px solid var(--soc-accent)'
+                                  : '1px solid transparent',
+                                padding: '10px 12px',
+                                cursor: 'pointer',
+                                font: 'inherit',
+                                color: 'inherit',
+                              }}
+                            >
+                              <strong style={{ color: 'var(--soc-accent)', display: 'block' }}>
+                                {s.title}
+                              </strong>
+                              <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>
+                                {s.dateLabel} · {s.qrToken}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: CORE TEAM FACILITATORS */}
+            {tab === 'core-team' && (
+              <div style={{ marginTop: 32 }} className="connect-grid">
+                <div>
+                  <h2 style={{ fontSize: 32, marginBottom: 14 }}>Public Core Team Facilitators</h2>
+                  <p style={{ fontSize: 14, marginBottom: 22 }}>
+                    Accounts approved or promoted as <strong>Core Team</strong> automatically
+                    appear here and on{' '}
+                    <Link
+                      to="/about-us/#core-team"
+                      style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
+                    >
+                      About Us → Core Team
+                    </Link>
+                    .
+                  </p>
+
+                  <ul className="material-list">
+                    {coreTeam.map((member) => (
+                      <li key={member.id} className="admin-member-row">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                          <div
+                            className="society-member__avatar"
+                            style={{ width: 48, height: 54, fontSize: 18 }}
+                          >
+                            {member.initials}
+                          </div>
+                          <div>
+                            <strong style={{ color: 'var(--soc-accent)' }}>{member.name}</strong>
+                            <span className="material-metadata">
+                              {member.role} · {member.department}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="completion-btn"
+                          onClick={async () => {
+                            await clubDataService.removeCoreTeamMember(member.id);
+                            await refreshAll();
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="portal-card" style={{ alignSelf: 'start' }}>
+                  <h3>Add Core Team Profile Entry</h3>
+                  <form onSubmit={(e) => void handleAddCoreTeam(e)} style={{ marginTop: 14 }}>
+                    <div className="form-field">
+                      <label htmlFor="ct-name">Facilitator name</label>
+                      <input
+                        id="ct-name"
+                        type="text"
+                        required
+                        placeholder="e.g. Grace O."
+                        value={ctName}
+                        onChange={(e) => setCtName(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="ct-role">Role / Title</label>
+                      <input
+                        id="ct-role"
+                        type="text"
+                        required
+                        placeholder="e.g. Robotics & Edge AI Facilitator"
+                        value={ctRole}
+                        onChange={(e) => setCtRole(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="ct-dept">Department</label>
+                      <input
+                        id="ct-dept"
+                        type="text"
+                        required
+                        value={ctDept}
+                        onChange={(e) => setCtDept(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="ct-initials">Monogram initials (optional)</label>
+                      <input
+                        id="ct-initials"
+                        type="text"
+                        maxLength={3}
+                        placeholder="Auto-generated if left blank"
+                        value={ctInitials}
+                        onChange={(e) => setCtInitials(e.target.value)}
+                      />
+                    </div>
+                    <button type="submit" className="society-button">
+                      Add to Core Team <ArrowRightIcon />
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: LIVE QUIZ HOST */}
+            {tab === 'quizzes' && <AdminQuizTab />}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
