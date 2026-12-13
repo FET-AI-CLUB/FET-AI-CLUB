@@ -195,16 +195,8 @@ export function QuizArenaPage() {
 
       <section className="society-section society-section--first">
         {!backendReady && (
-          <div className="society-archive-status" style={{ marginBottom: 28 }}>
-            <strong>
-              Supabase connection required for live multiplayer quizzes
-              <span>Configure .env</span>
-            </strong>
-            <p>
-              Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to{' '}
-              <code>.env</code> and run <code>supabase/schema.sql</code> to enable live quiz lobbies
-              across devices.
-            </p>
+          <div className="portal-alert portal-alert--error" style={{ marginBottom: 28 }} role="alert">
+            Live quiz services are temporarily unavailable. Please try again shortly.
           </div>
         )}
 

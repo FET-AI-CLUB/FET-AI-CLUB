@@ -59,6 +59,7 @@ export function AdminPage() {
   const [sessLocation, setSessLocation] = useState('FET Lecture Hall B');
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [copiedCheckinUrl, setCopiedCheckinUrl] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
 
   const backendReady = clubDataService.isBackendConnected();
 
@@ -103,6 +104,19 @@ export function AdminPage() {
       .getSessionAttendanceForAdmin(selectedSessionId)
       .then(setActiveSessionAttendees);
   }, [selectedSessionId, adminProfile?.role]);
+
+  useEffect(() => {
+    if (tab !== 'attendance' || !selectedSessionId || adminProfile?.role !== 'admin') return;
+    const timer = window.setInterval(async () => {
+      const [attendees, counts] = await Promise.all([
+        clubDataService.getSessionAttendanceForAdmin(selectedSessionId),
+        clubDataService.getAllMemberAttendanceCountsForAdmin(),
+      ]);
+      setActiveSessionAttendees(attendees);
+      setAttendanceCounts(counts);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [tab, selectedSessionId, adminProfile?.role]);
 
   const handleAdminLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -173,18 +187,21 @@ export function AdminPage() {
 
   const handleCreateSession = async (e: FormEvent) => {
     e.preventDefault();
+    setSessionError(null);
     if (!sessTitle.trim()) return;
     const res = await clubDataService.createSession({
       title: sessTitle,
       dateLabel: sessDate,
       location: sessLocation,
     });
-    if (res.ok) {
-      setSessTitle('');
-      const updated = await clubDataService.getSessions();
-      setSessions(updated);
-      if (updated[0]) setSelectedSessionId(updated[0].id);
+    if (!res.ok) {
+      setSessionError(res.error ?? 'Could not create session.');
+      return;
     }
+    setSessTitle('');
+    const updated = await clubDataService.getSessions();
+    setSessions(updated);
+    if (updated[0]) setSelectedSessionId(updated[0].id);
   };
 
   const isAuthorizedAdmin =
@@ -224,15 +241,8 @@ export function AdminPage() {
 
       <section className="society-section society-section--first">
         {!backendReady && (
-          <div className="society-archive-status" style={{ marginBottom: 28 }}>
-            <strong>
-              Supabase connection required
-              <span>Configure .env</span>
-            </strong>
-            <p>
-              Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in{' '}
-              <code>.env</code> and execute <code>supabase/schema.sql</code> to use Admin Console.
-            </p>
+          <div className="portal-alert portal-alert--error" style={{ marginBottom: 28 }} role="alert">
+            Admin services are temporarily unavailable. Please try again shortly.
           </div>
         )}
 
@@ -242,8 +252,7 @@ export function AdminPage() {
           <div style={{ maxWidth: 540 }}>
             <h2 style={{ marginBottom: 14 }}>Administrator sign in</h2>
             <p style={{ marginBottom: 22 }}>
-              Sign in with an approved Supabase account whose profile role is{' '}
-              <code style={{ fontFamily: 'var(--font-mono)' }}>admin</code>.
+              Sign in with an approved administrator account.
             </p>
 
             {authError && (
@@ -285,12 +294,11 @@ export function AdminPage() {
 
             <div className="provenance-box" style={{ marginTop: 28 }}>
               <p>
-                <strong>First-time Admin setup:</strong> Sign up normally on{' '}
+                <strong>Administrator access:</strong> Register normally on{' '}
                 <Link to="/connect/" style={{ textDecoration: 'underline' }}>
                   Join &amp; Connect
-                </Link>
-                , then run the promotion SQL at the bottom of <code>supabase/schema.sql</code> in
-                Supabase SQL Editor to set your account to <code>role = 'admin'</code>.
+                </Link>{' '}
+                and have the club lead grant administrator permissions to your account.
               </p>
             </div>
           </div>
@@ -472,8 +480,8 @@ export function AdminPage() {
                   <div>
                     <h2 style={{ fontSize: 32, marginBottom: 14 }}>All Club Accounts</h2>
                     <p style={{ fontSize: 14, marginBottom: 18 }}>
-                      Visible exclusively to administrators via Supabase RLS. Manage Member vs Core
-                      Team roles, attendance counts, and rank badges.
+                      Visible exclusively to club administrators. Manage Member vs Core Team roles,
+                      attendance counts, and rank badges.
                     </p>
 
                     <div className="tutorial-filter-bar" style={{ marginTop: 0 }}>
@@ -592,7 +600,7 @@ export function AdminPage() {
                   <div className="portal-card" style={{ alignSelf: 'start' }}>
                     <h3>Create Account Directly</h3>
                     <p style={{ fontSize: 14, marginTop: 8, marginBottom: 18 }}>
-                      Creates a Supabase Auth user &amp; profile immediately as{' '}
+                      Creates a new club user account &amp; profile immediately as{' '}
                       <strong>Member</strong> or <strong>Core Team</strong>.
                     </p>
 
@@ -721,8 +729,7 @@ export function AdminPage() {
                 <div>
                   <h2 style={{ fontSize: 32, marginBottom: 14 }}>Session QR Code Generator</h2>
                   <p style={{ fontSize: 14, marginBottom: 20 }}>
-                    Project a scannable QR code on screen. Approved members check in via the{' '}
-                    <code>check_in_with_qr</code> Supabase RPC.
+                    Project a scannable QR code on screen so approved members can check in.
                   </p>
 
                   {activeSession && (
@@ -864,6 +871,11 @@ export function AdminPage() {
                 <div>
                   <div className="portal-card" style={{ marginBottom: 24 }}>
                     <h3>Create New Session &amp; QR</h3>
+                    {sessionError && (
+                      <div className="portal-alert portal-alert--error" style={{ marginTop: 12 }}>
+                        {sessionError}
+                      </div>
+                    )}
                     <form onSubmit={(e) => void handleCreateSession(e)} style={{ marginTop: 16 }}>
                       <div className="form-field">
                         <label htmlFor="sess-title">Session title</label>

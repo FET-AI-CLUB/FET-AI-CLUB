@@ -103,8 +103,20 @@ function mapProfileRow(row: Record<string, unknown>): ClubMember {
   };
 }
 
+function formatAuthError(error: { message: string; status?: number }): string {
+  const lower = error.message.toLowerCase();
+  if (
+    error.status === 429 ||
+    lower.includes('rate limit') ||
+    lower.includes('over_email_send_rate_limit')
+  ) {
+    return 'Registration email limit reached for this hour. Please wait a few minutes and try again, or ask an administrator to create your account directly.';
+  }
+  return error.message;
+}
+
 /**
- * Pure Supabase service layer — zero browser localStorage database.
+ * Club data & auth service layer.
  */
 export const clubDataService = {
   isBackendConnected(): boolean {
@@ -133,15 +145,19 @@ export const clubDataService = {
     if (!supabase) {
       return {
         ok: false,
-        message: 'Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.',
+        message: 'Registration services are temporarily unavailable.',
       };
     }
 
     const cleanEmail = payload.email.trim().toLowerCase();
+    const redirectTo =
+      typeof window !== 'undefined' ? `${window.location.origin}/portal/` : undefined;
+
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password: payload.password,
       options: {
+        ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
         data: {
           full_name: payload.fullName.trim(),
           department: payload.department,
@@ -153,14 +169,23 @@ export const clubDataService = {
     });
 
     if (error) {
-      return { ok: false, message: error.message };
+      return { ok: false, message: formatAuthError(error) };
+    }
+
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return {
+        ok: false,
+        message: 'An account with this email is already registered. Sign in via the Member Portal.',
+      };
     }
 
     if (data.user && data.session) {
       const profile = await this.getCurrentProfile();
       return {
         ok: true,
-        message: 'Registration submitted and signed in!',
+        needsEmailConfirm: false,
+        message:
+          'Your membership application has been submitted and your account is signed in! A club administrator will review and approve your role shortly.',
         member: profile ?? undefined,
       };
     }
@@ -168,9 +193,18 @@ export const clubDataService = {
     return {
       ok: true,
       needsEmailConfirm: true,
-      message:
-        'Registration submitted! Check your email to confirm your account (or wait for admin approval if email confirmation is disabled).',
+      message: `We sent a confirmation link to ${cleanEmail}. Open that email to verify your address, then sign in on your Member Portal while an administrator approves your membership.`,
     };
+  },
+
+  onAuthChange(callback: () => void): () => void {
+    if (!supabase) return () => {};
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        callback();
+      }
+    });
+    return () => data.subscription.unsubscribe();
   },
 
   async signInWithPassword(
@@ -178,7 +212,7 @@ export const clubDataService = {
     password: string
   ): Promise<{ ok: boolean; message: string; member?: ClubMember }> {
     if (!supabase) {
-      return { ok: false, message: 'Supabase is not configured yet.' };
+      return { ok: false, message: 'Sign-in service is temporarily unavailable.' };
     }
 
     const { error } = await supabase.auth.signInWithPassword({
@@ -187,14 +221,14 @@ export const clubDataService = {
     });
 
     if (error) {
-      return { ok: false, message: error.message };
+      return { ok: false, message: formatAuthError(error) };
     }
 
     const profile = await this.getCurrentProfile();
     if (!profile) {
       return {
         ok: false,
-        message: 'Signed in, but no profile record was found in public.profiles.',
+        message: 'Signed in, but your member profile could not be found.',
       };
     }
 
@@ -316,7 +350,10 @@ export const clubDataService = {
     });
 
     if (error || !data.user) {
-      return { ok: false, message: error?.message || 'Could not create user account.' };
+      return {
+        ok: false,
+        message: error ? formatAuthError(error) : 'Could not create user account.',
+      };
     }
 
     // Update profile immediately as approved with chosen role using Admin session
@@ -494,7 +531,7 @@ export const clubDataService = {
 
   async checkInWithQrCode(rawCodeOrUrl: string): Promise<CheckInResult> {
     if (!supabase) {
-      return { ok: false, message: 'Supabase is not configured yet.' };
+      return { ok: false, message: 'Check-in services are temporarily unavailable.' };
     }
     const token = extractQrToken(rawCodeOrUrl);
     if (!token) {

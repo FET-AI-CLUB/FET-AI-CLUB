@@ -97,7 +97,7 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
     setBlogTitle('');
     setBlogExcerpt('');
     setBlogBody('');
-    setBlogNotice('Blog article published to Supabase!');
+    setBlogNotice('Blog article published!');
   };
 
   const handlePublishTutorial = async (e: FormEvent) => {
@@ -134,7 +134,7 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
     setTutOpt0('');
     setTutOpt1('');
     setTutOpt2('');
-    setTutNotice('Tutorial module published to Supabase!');
+    setTutNotice('Tutorial module published!');
   };
 
   const handleAddEvent = async (e: FormEvent) => {

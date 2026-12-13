@@ -209,7 +209,7 @@ export function TutorialDetailPage({ slug }: { slug: string }) {
           <strong>Metadata:</strong> {tutorial.metadata} · Category: {tutorial.category}
         </p>
         <p>
-          Maintained by the FET Artificial Intelligence Club Curriculum Team via Supabase.
+          Maintained by the FET Artificial Intelligence Club Curriculum Team.
         </p>
       </div>
 

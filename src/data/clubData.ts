@@ -143,7 +143,7 @@ export const CLUB_INFO = {
   shortName: 'FET AI Club',
   fullName: 'FET Artificial Intelligence Club',
   tagline: 'For everyone at FET curious about AI. Learn, research and build with us.',
-  email: 'hello@fetaiclub.org',
+  email: 'fetaiclub1@gmail.com',
   githubUrl: 'https://github.com/FET-AI-CLUB',
   linkedinUrl: 'https://www.linkedin.com/company/145418704/',
   quote: {

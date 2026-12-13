@@ -2486,3 +2486,88 @@ html[data-theme='dark'] .tier-badge--diamond {
     top: 80%;
   }
 }
+
+/* ================= REGISTRATION CONFIRMATION MODAL ================= */
+.portal-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(20, 12, 32, 0.62);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.portal-modal {
+  width: 100%;
+  max-width: 520px;
+  background: var(--soc-bg);
+  border: 1px solid var(--soc-accent);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  padding: clamp(24px, 4vw, 34px);
+}
+
+.portal-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.portal-modal__close {
+  background: transparent;
+  border: 1px solid var(--soc-line);
+  color: var(--soc-text);
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.portal-modal__close:hover {
+  border-color: var(--soc-accent);
+  color: var(--soc-accent);
+}
+
+.portal-modal h2 {
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.15;
+}
+
+.portal-modal__details {
+  margin-top: 20px;
+  border-top: 1px solid var(--soc-line);
+  border-bottom: 1px solid var(--soc-line);
+  padding-block: 14px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.portal-modal__details > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.portal-modal__details span {
+  color: var(--soc-muted);
+}
+
+.portal-modal__details strong {
+  color: var(--soc-accent);
+}
+
+.portal-modal__actions {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}

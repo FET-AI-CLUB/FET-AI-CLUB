@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import { CLUB_INFO } from '../data/clubData';
@@ -16,10 +16,25 @@ export function ConnectPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittedMember, setSubmittedMember] = useState<ClubMember | null>(null);
+  const [submittedInfo, setSubmittedInfo] = useState<{
+    name: string;
+    email: string;
+    department: string;
+    needsEmailConfirm: boolean;
+  } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [showModal, setShowModal] = useState(false);
 
   const backendReady = clubDataService.isBackendConnected();
+
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -30,10 +45,13 @@ export function ConnectPage() {
       return;
     }
 
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
     setSubmitting(true);
     const res = await clubDataService.signUpMember({
-      fullName: fullName.trim(),
-      email: email.trim(),
+      fullName: trimmedName,
+      email: trimmedEmail,
       password,
       department,
       yearOfStudy,
@@ -49,22 +67,17 @@ export function ConnectPage() {
 
     setStatusNotice(res.message);
     if (res.member) setSubmittedMember(res.member);
+    setSubmittedInfo({
+      name: res.member?.fullName ?? trimmedName,
+      email: res.member?.email ?? trimmedEmail,
+      department: res.member?.department ?? department,
+      needsEmailConfirm: Boolean(res.needsEmailConfirm),
+    });
+    setShowModal(true);
     setFullName('');
     setEmail('');
     setPassword('');
     setGoals('');
-  };
-
-  const mcpEndpoint = 'https://mcp.fetaiclub.org/mcp (via Supabase Edge Functions)';
-
-  const copyEndpoint = async () => {
-    try {
-      await navigator.clipboard.writeText('https://mcp.fetaiclub.org/mcp');
-      setCopiedUrl(true);
-      setTimeout(() => setCopiedUrl(false), 1800);
-    } catch {
-      setCopiedUrl(false);
-    }
   };
 
   return (
@@ -83,16 +96,8 @@ export function ConnectPage() {
 
       <section className="society-section society-section--first">
         {!backendReady && (
-          <div className="society-archive-status" style={{ marginBottom: 28 }}>
-            <strong>
-              Supabase connection required for registration
-              <span>Configure .env</span>
-            </strong>
-            <p>
-              Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to{' '}
-              <code>.env</code> and run <code>supabase/schema.sql</code> in Supabase SQL Editor to
-              enable live account sign-up.
-            </p>
+          <div className="portal-alert portal-alert--error" style={{ marginBottom: 28 }} role="alert">
+            Registration services are temporarily unavailable. Please try again shortly.
           </div>
         )}
 
@@ -125,8 +130,15 @@ export function ConnectPage() {
                   <span>Status: {submittedMember?.status.toUpperCase() ?? 'PENDING'}</span>
                 </strong>
                 <p>{statusNotice}</p>
-                <div style={{ marginTop: 14 }}>
-                  <Link className="society-button" to="/portal/">
+                <p style={{ marginTop: 8, fontSize: 13 }}>
+                  <strong>Next step:</strong> Please wait for administrator approval before full
+                  member features unlock.
+                </p>
+                <div className="society-actions" style={{ marginTop: 14 }}>
+                  <Link className="society-button" to="/">
+                    Back to Home <ArrowRightIcon />
+                  </Link>
+                  <Link className="society-button society-button--secondary" to="/portal/">
                     Open Member Portal <ArrowRightIcon />
                   </Link>
                 </div>
@@ -227,47 +239,150 @@ export function ConnectPage() {
                 />
               </div>
 
+              {errorMsg && (
+                <div className="portal-alert portal-alert--error" role="alert" style={{ marginBottom: 18 }}>
+                  {errorMsg}
+                </div>
+              )}
+
               <button type="submit" className="society-button" disabled={submitting}>
-                {submitting ? 'Submitting...' : 'Submit registration'} <ArrowRightIcon />
+                {submitting ? 'Submitting application...' : 'Submit registration'} <ArrowRightIcon />
               </button>
             </form>
           </div>
 
           <div>
-            <h2 style={{ marginBottom: 16 }}>The club, in your AI</h2>
+            <h2 style={{ marginBottom: 16 }}>How membership works</h2>
             <p>
-              Connect ChatGPT, Claude, or Gemini to FET AI Club’s public read-only MCP endpoint
-              powered by Supabase Edge Functions to query tutorials and campus events.
+              Whether you are in Year 1 exploring Python or researching deep learning in final
+              year, FET AI Club welcomes engineers across every department at the University of
+              Buea.
             </p>
 
-            <div className="address-box">
-              <code>{mcpEndpoint}</code>
-              <button type="button" onClick={copyEndpoint}>
-                {copiedUrl ? 'Copied' : 'Copy URL'}
-              </button>
+            <div className="portal-card" style={{ marginTop: 22 }}>
+              <h3>From sign-up to active member</h3>
+              <ul className="badge-tier-list">
+                <li>
+                  <strong>1. Register</strong>
+                  <span>Submit your profile with your department, level, and AI track interest.</span>
+                </li>
+                <li>
+                  <strong>2. Approval</strong>
+                  <span>
+                    A club administrator reviews applications and assigns your{' '}
+                    <strong>Member</strong> or <strong>Core Team</strong> role.
+                  </span>
+                </li>
+                <li>
+                  <strong>3. Participate</strong>
+                  <span>
+                    Sign in to the Member Portal to check in with session QR codes, earn attendance
+                    badges, and compete in live quiz rounds.
+                  </span>
+                </li>
+              </ul>
             </div>
 
-            <div className="provenance-box" style={{ marginTop: 32 }}>
+            <div className="provenance-box" style={{ marginTop: 28 }}>
               <p>
-                <strong>Backend status:</strong>{' '}
-                {backendReady
-                  ? 'Connected to Supabase Auth & PostgreSQL'
-                  : 'Waiting for Supabase credentials in .env'}
-              </p>
-              <p>
-                Questions or partnership enquiries? Reach the Core Team at{' '}
+                <strong>Official FET AI Club channels:</strong>{' '}
+                <a
+                  href={CLUB_INFO.githubUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
+                >
+                  GitHub
+                </a>
+                {' · '}
+                <a
+                  href={CLUB_INFO.linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
+                >
+                  LinkedIn
+                </a>
+                {' · '}
                 <a
                   href={`mailto:${CLUB_INFO.email}`}
                   style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
                 >
                   {CLUB_INFO.email}
                 </a>
-                .
               </p>
             </div>
           </div>
         </div>
       </section>
+
+      {showModal && statusNotice && submittedInfo && (
+        <div
+          className="portal-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reg-modal-title"
+          onClick={() => setShowModal(false)}
+        >
+          <div className="portal-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="portal-modal__header">
+              <span className="status-pill status-pill--pending">Pending Admin Approval</span>
+              <button
+                type="button"
+                className="portal-modal__close"
+                aria-label="Close confirmation dialog"
+                onClick={() => setShowModal(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <h2 id="reg-modal-title">
+              {submittedInfo.needsEmailConfirm
+                ? 'Application received — wait for admin approval'
+                : 'Application received!'}
+            </h2>
+
+            <p style={{ marginTop: 12 }}>{statusNotice}</p>
+            <p style={{ marginTop: 10, fontSize: 14 }}>
+              Please wait for a club administrator to review and approve your registration before
+              scanning session QR codes or unlocking member badges.
+            </p>
+
+            <div className="portal-modal__details">
+              <div>
+                <span>Applicant</span>
+                <strong>{submittedInfo.name}</strong>
+              </div>
+              <div>
+                <span>Email</span>
+                <strong>{submittedInfo.email}</strong>
+              </div>
+              <div>
+                <span>Department</span>
+                <strong>{submittedInfo.department}</strong>
+              </div>
+              <div>
+                <span>Account status</span>
+                <strong>Pending Admin Approval</strong>
+              </div>
+            </div>
+
+            <div className="portal-modal__actions">
+              <Link className="society-button" to="/" onClick={() => setShowModal(false)}>
+                Back to Home <ArrowRightIcon />
+              </Link>
+              <Link
+                className="society-button society-button--secondary"
+                to="/portal/"
+                onClick={() => setShowModal(false)}
+              >
+                Open Member Portal <ArrowRightIcon />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

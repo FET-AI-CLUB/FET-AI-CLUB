@@ -234,9 +234,9 @@ export const quizService = {
     durationSeconds: number;
     includeBots?: boolean;
   }): Promise<{ ok: boolean; room?: QuizGameRoom; error?: string }> {
-    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    if (!supabase) return { ok: false, error: 'Quiz service is temporarily unavailable.' };
     const set = await this.getQuizSetById(params.setId);
-    if (!set) return { ok: false, error: 'Selected quiz set not found in Supabase.' };
+    if (!set) return { ok: false, error: 'Selected quiz set was not found.' };
 
     const { data: userData } = await supabase.auth.getUser();
     const pin = String(Math.floor(100000 + Math.random() * 900000));

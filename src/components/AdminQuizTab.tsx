@@ -89,7 +89,7 @@ export function AdminQuizTab() {
       includeBots,
     });
     if (!res.ok || !res.room) {
-      setHostError(res.error ?? 'Could not create live quiz game in Supabase.');
+      setHostError(res.error ?? 'Could not create live quiz game.');
       return;
     }
     setActiveRoom(res.room);
@@ -175,7 +175,7 @@ export function AdminQuizTab() {
             </div>
             <p style={{ fontSize: 14, marginBottom: 22 }}>
               Pick a question set and a Blooket-style quiz mode, then launch a live Game ID synced
-              in real time via Supabase Realtime across every member’s phone or laptop.
+              in real time across every member’s phone or laptop.
             </p>
 
             {creatingSet ? (

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BadgePill } from '../components/BadgePill';
 import { CoreTeamStudio } from '../components/CoreTeamStudio';
 import { ArrowRightIcon } from '../components/Icons';
@@ -31,6 +31,7 @@ export function MemberPortalPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [checkInFeedback, setCheckInFeedback] = useState<CheckInResult | null>(null);
+  const lastAutoCheckInKey = useRef<string>('');
 
   const backendReady = clubDataService.isBackendConnected();
 
@@ -58,16 +59,22 @@ export function MemberPortalPage() {
 
   useEffect(() => {
     void loadPortalData();
+    return clubDataService.onAuthChange(() => {
+      void loadPortalData();
+    });
   }, []);
 
   useEffect(() => {
-    if (qrCodeFromUrl && member && member.status === 'approved') {
-      void clubDataService.checkInWithQrCode(qrCodeFromUrl).then(async (res) => {
-        setCheckInFeedback(res);
-        const att = await clubDataService.getMyAttendance();
-        setAttendance(att);
-      });
-    }
+    if (!qrCodeFromUrl || !member || member.status !== 'approved') return;
+    const key = `${member.id}:${qrCodeFromUrl}`;
+    if (lastAutoCheckInKey.current === key) return;
+    lastAutoCheckInKey.current = key;
+
+    void clubDataService.checkInWithQrCode(qrCodeFromUrl).then(async (res) => {
+      setCheckInFeedback(res);
+      const att = await clubDataService.getMyAttendance();
+      setAttendance(att);
+    });
   }, [qrCodeFromUrl, member?.id, member?.status]);
 
   const handleSignIn = async (e: FormEvent) => {
@@ -128,16 +135,8 @@ export function MemberPortalPage() {
 
       <section className="society-section society-section--first">
         {!backendReady && (
-          <div className="society-archive-status" style={{ marginBottom: 28 }}>
-            <strong>
-              Supabase connection required
-              <span>Configure .env</span>
-            </strong>
-            <p>
-              Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in{' '}
-              <code>.env</code> and run <code>supabase/schema.sql</code> to sign into the Member
-              Portal.
-            </p>
+          <div className="portal-alert portal-alert--error" style={{ marginBottom: 28 }} role="alert">
+            Member Portal services are temporarily unavailable. Please try again shortly.
           </div>
         )}
 
@@ -323,7 +322,9 @@ export function MemberPortalPage() {
                   </>
                 ) : (
                   <p style={{ marginTop: 16, fontSize: 14, color: 'var(--soc-accent)' }}>
-                    Check-in is enabled automatically as soon as an admin approves your account.
+                    {qrCodeFromUrl
+                      ? `Session QR "${qrCodeFromUrl}" detected — check-in unlocks automatically as soon as an admin approves your account.`
+                      : 'Check-in is enabled automatically as soon as an admin approves your account.'}
                   </p>
                 )}
               </section>

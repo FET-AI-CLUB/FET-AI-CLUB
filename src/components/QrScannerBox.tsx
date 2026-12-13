@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import jsQR from 'jsqr';
 
 interface QrScannerBoxProps {
   initialCode?: string;
@@ -20,13 +21,19 @@ export function QrScannerBox({ initialCode = '', onDetected }: QrScannerBoxProps
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (initialCode) setCodeInput(initialCode);
   }, [initialCode]);
 
   const stopCamera = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -36,6 +43,9 @@ export function QrScannerBox({ initialCode = '', onDetected }: QrScannerBoxProps
 
   useEffect(() => {
     return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -48,16 +58,10 @@ export function QrScannerBox({ initialCode = '', onDetected }: QrScannerBoxProps
       setCameraError('Camera access is unavailable in this browser. Enter the session code below.');
       return;
     }
-    if (!window.BarcodeDetector) {
-      setCameraError(
-        'In-browser QR camera scanning requires Chrome/Edge on mobile or desktop. You can still scan with your phone camera (which opens the check-in link) or enter the session code below.'
-      );
-      return;
-    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
+        video: { facingMode: { ideal: 'environment' } },
       });
       streamRef.current = stream;
       setCameraActive(true);
@@ -69,13 +73,41 @@ export function QrScannerBox({ initialCode = '', onDetected }: QrScannerBoxProps
         }
       });
 
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const detector = window.BarcodeDetector
+        ? new window.BarcodeDetector({ formats: ['qr_code'] })
+        : null;
+
+      if (!canvasRef.current) {
+        canvasRef.current = document.createElement('canvas');
+      }
+
       const scanLoop = async () => {
         if (!streamRef.current || !videoRef.current) return;
+        const video = videoRef.current;
         try {
-          if (videoRef.current.readyState >= 2) {
-            const codes = await detector.detect(videoRef.current);
-            const raw = codes[0]?.rawValue;
+          if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+            let raw: string | undefined;
+
+            if (detector) {
+              const codes = await detector.detect(video);
+              raw = codes[0]?.rawValue;
+            }
+
+            if (!raw && canvasRef.current) {
+              const canvas = canvasRef.current;
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              const ctx = canvas.getContext('2d', { willReadFrequently: true });
+              if (ctx) {
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
+                  inversionAttempts: 'dontInvert',
+                });
+                raw = decoded?.data;
+              }
+            }
+
             if (raw) {
               setCodeInput(raw);
               stopCamera();
@@ -87,11 +119,11 @@ export function QrScannerBox({ initialCode = '', onDetected }: QrScannerBoxProps
           // Ignore single frame detection failures
         }
         if (streamRef.current) {
-          requestAnimationFrame(() => void scanLoop());
+          rafRef.current = requestAnimationFrame(() => void scanLoop());
         }
       };
 
-      requestAnimationFrame(() => void scanLoop());
+      rafRef.current = requestAnimationFrame(() => void scanLoop());
     } catch {
       setCameraError('Camera permission was denied or no camera was found.');
       stopCamera();
