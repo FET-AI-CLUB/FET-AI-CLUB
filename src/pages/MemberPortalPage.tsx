@@ -441,7 +441,9 @@ export function MemberPortalPage() {
                   )}
                 </div>
                 <p style={{ marginTop: 8, fontSize: 14 }}>
-                  {member.email} · {member.department} · {member.yearOfStudy} · {member.trackInterest}
+                  {member.email}
+                  {member.whatsappNumber ? ` · WhatsApp: ${member.whatsappNumber}` : ''} ·{' '}
+                  {member.department} · {member.yearOfStudy} · {member.trackInterest}
                 </p>
               </div>
               <button

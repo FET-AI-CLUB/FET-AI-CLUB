@@ -8,6 +8,7 @@ import { clubDataService } from '../services/clubDataService';
 export function ConnectPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [password, setPassword] = useState('');
   const [department, setDepartment] = useState('Computer Engineering');
   const [yearOfStudy, setYearOfStudy] = useState('Year 2');
@@ -18,6 +19,7 @@ export function ConnectPage() {
   const [submittedInfo, setSubmittedInfo] = useState<{
     name: string;
     email: string;
+    whatsapp: string;
     department: string;
     emailSent: boolean;
   } | null>(null);
@@ -41,9 +43,12 @@ export function ConnectPage() {
     setStatusNotice(null);
     const trimmedName = fullName.trim();
     const trimmedEmail = email.trim().toLowerCase();
+    const trimmedWhatsapp = whatsappNumber.trim();
 
-    if (trimmedName.length < 2 || !trimmedEmail || password.length < 6) {
-      setErrorMsg('Please enter your full name, email, and a password of at least 6 characters.');
+    if (trimmedName.length < 2 || !trimmedEmail || !trimmedWhatsapp || password.length < 6) {
+      setErrorMsg(
+        'Please enter your full name, email, WhatsApp number, and a password of at least 6 characters.'
+      );
       return;
     }
 
@@ -51,6 +56,7 @@ export function ConnectPage() {
     const res = await clubDataService.signUpMember({
       fullName: trimmedName,
       email: trimmedEmail,
+      whatsappNumber: trimmedWhatsapp,
       password,
       department,
       yearOfStudy,
@@ -68,12 +74,14 @@ export function ConnectPage() {
     setSubmittedInfo({
       name: trimmedName,
       email: trimmedEmail,
+      whatsapp: trimmedWhatsapp,
       department,
       emailSent: res.emailSent,
     });
     setShowModal(true);
     setFullName('');
     setEmail('');
+    setWhatsappNumber('');
     setPassword('');
     setGoals('');
   };
@@ -160,6 +168,18 @@ export function ConnectPage() {
                   placeholder="you@fet.edu"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="student-whatsapp">WhatsApp number</label>
+                <input
+                  id="student-whatsapp"
+                  type="tel"
+                  required
+                  placeholder="e.g. +237 670 000 000"
+                  value={whatsappNumber}
+                  onChange={(e) => setWhatsappNumber(e.target.value)}
                 />
               </div>
 
@@ -353,6 +373,10 @@ export function ConnectPage() {
               <div>
                 <span>Email</span>
                 <strong>{submittedInfo.email}</strong>
+              </div>
+              <div>
+                <span>WhatsApp</span>
+                <strong>{submittedInfo.whatsapp}</strong>
               </div>
               <div>
                 <span>Department</span>

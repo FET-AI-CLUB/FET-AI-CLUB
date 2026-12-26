@@ -29,6 +29,7 @@ export interface MembershipRequest {
   id: string;
   fullName: string;
   email: string;
+  whatsappNumber: string;
   department: string;
   yearOfStudy: string;
   trackInterest: string;
@@ -44,6 +45,7 @@ export interface ClubMember {
   id: string;
   fullName: string;
   email: string;
+  whatsappNumber: string;
   department: string;
   yearOfStudy: string;
   trackInterest: string;
@@ -112,6 +114,7 @@ function mapProfileRow(row: Record<string, unknown>): ClubMember {
     id: String(row.id),
     fullName: String(row.full_name ?? ''),
     email: String(row.email ?? ''),
+    whatsappNumber: String(row.whatsapp_number ?? ''),
     department: String(row.department ?? ''),
     yearOfStudy: String(row.year_of_study ?? ''),
     trackInterest: String(row.track_interest ?? ''),
@@ -129,6 +132,7 @@ function mapRequestRow(row: Record<string, unknown>): MembershipRequest {
     id: String(row.id),
     fullName: String(row.full_name ?? ''),
     email: String(row.email ?? ''),
+    whatsappNumber: String(row.whatsapp_number ?? ''),
     department: String(row.department ?? ''),
     yearOfStudy: String(row.year_of_study ?? ''),
     trackInterest: String(row.track_interest ?? ''),
@@ -196,6 +200,7 @@ export const clubDataService = {
   async signUpMember(payload: {
     fullName: string;
     email: string;
+    whatsappNumber: string;
     password: string;
     department: string;
     yearOfStudy: string;
@@ -213,11 +218,19 @@ export const clubDataService = {
 
     const cleanName = payload.fullName.trim();
     const cleanEmail = payload.email.trim().toLowerCase();
+    const cleanWhatsapp = payload.whatsappNumber.trim();
     if (cleanName.length < 2) {
       return { ok: false, emailSent: false, message: 'Please enter your full name.' };
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return { ok: false, emailSent: false, message: 'Please enter a valid email address.' };
+    }
+    if (cleanWhatsapp.replace(/\D/g, '').length < 8) {
+      return {
+        ok: false,
+        emailSent: false,
+        message: 'Please enter a valid WhatsApp phone number.',
+      };
     }
     if (payload.password.length < 6) {
       return {
@@ -235,6 +248,7 @@ export const clubDataService = {
         ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
         data: {
           full_name: cleanName,
+          whatsapp_number: cleanWhatsapp,
           department: payload.department,
           year_of_study: payload.yearOfStudy,
           track_interest: payload.trackInterest,
@@ -707,6 +721,7 @@ export const clubDataService = {
   async adminCreateAccount(payload: {
     fullName: string;
     email: string;
+    whatsappNumber?: string;
     password: string;
     department: string;
     yearOfStudy: string;
@@ -725,6 +740,7 @@ export const clubDataService = {
       options: {
         data: {
           full_name: payload.fullName.trim(),
+          whatsapp_number: payload.whatsappNumber?.trim() ?? '',
           department: payload.department,
           year_of_study: payload.yearOfStudy,
           track_interest: payload.trackInterest,

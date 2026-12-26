@@ -43,6 +43,7 @@ export function AdminPage() {
   const [pendingCoreTitles, setPendingCoreTitles] = useState<Record<string, string>>({});
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newWhatsapp, setNewWhatsapp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newDept, setNewDept] = useState('Computer Engineering');
   const [newYear, setNewYear] = useState('Year 2');
@@ -105,6 +106,14 @@ export function AdminPage() {
   }, []);
 
   useEffect(() => {
+    if (tab !== 'members' || !adminProfile || adminProfile.role !== 'admin') return;
+    const timer = window.setInterval(() => {
+      void refreshAll();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [tab, adminProfile]);
+
+  useEffect(() => {
     if (!selectedSessionId || adminProfile?.role !== 'admin') return;
     void clubDataService
       .getSessionAttendanceForAdmin(selectedSessionId)
@@ -160,6 +169,7 @@ export function AdminPage() {
     const res = await clubDataService.adminCreateAccount({
       fullName: newName,
       email: newEmail,
+      whatsappNumber: newWhatsapp,
       password: newPassword,
       department: newDept,
       yearOfStudy: newYear,
@@ -171,6 +181,7 @@ export function AdminPage() {
     if (res.ok) {
       setNewName('');
       setNewEmail('');
+      setNewWhatsapp('');
       setNewPassword('');
       await refreshAll();
     }
@@ -223,6 +234,7 @@ export function AdminPage() {
       !q ||
       m.fullName.toLowerCase().includes(q) ||
       m.email.toLowerCase().includes(q) ||
+      m.whatsappNumber.toLowerCase().includes(q) ||
       m.department.toLowerCase().includes(q) ||
       m.role.toLowerCase().includes(q);
     return statusOk && searchOk;
@@ -392,22 +404,45 @@ export function AdminPage() {
                   </div>
                 )}
 
-                {totalPendingCount > 0 && (
-                  <div className="portal-card" style={{ marginBottom: 32 }}>
+                <div className="portal-card" style={{ marginBottom: 32 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
                     <h3>Pending Registration Approvals ({totalPendingCount})</h3>
-                    <p style={{ fontSize: 13, marginTop: 6 }}>
-                      Validating an applicant approves them as <strong>Member</strong> or{' '}
-                      <strong>Core Team</strong> and sends them a confirmation email so they can
-                      sign in to the Member Portal, scan QR codes, and join live quizzes.
+                    <button
+                      type="button"
+                      className="completion-btn"
+                      onClick={() => void refreshAll()}
+                    >
+                      Refresh list
+                    </button>
+                  </div>
+                  <p style={{ fontSize: 13, marginTop: 6 }}>
+                    Validating an applicant approves them as <strong>Member</strong> or{' '}
+                    <strong>Core Team</strong> and sends them a confirmation email so they can
+                    sign in to the Member Portal, scan QR codes, and join live quizzes.
+                  </p>
+                  {totalPendingCount === 0 ? (
+                    <p style={{ fontSize: 14, color: 'var(--soc-muted)', marginTop: 14 }}>
+                      No pending membership confirmations right now — new student registrations
+                      appear here automatically.
                     </p>
+                  ) : (
                     <ul className="material-list" style={{ marginTop: 14, marginBottom: 0 }}>
                       {pendingRequests.map((req) => (
                         <li key={req.id} className="admin-member-row">
                           <div style={{ flex: 1, minWidth: 220 }}>
                             <strong style={{ color: 'var(--soc-accent)' }}>{req.fullName}</strong>
                             <span className="material-metadata">
-                              {req.email} · {req.department} · {req.yearOfStudy} ·{' '}
-                              {req.trackInterest}
+                              {req.email}
+                              {req.whatsappNumber ? ` · WhatsApp: ${req.whatsappNumber}` : ''} ·{' '}
+                              {req.department} · {req.yearOfStudy} · {req.trackInterest}
                             </span>
                             {req.goals && (
                               <p style={{ fontSize: 13, marginTop: 6 }}>Goal: {req.goals}</p>
@@ -498,7 +533,9 @@ export function AdminPage() {
                           <div style={{ flex: 1, minWidth: 220 }}>
                             <strong style={{ color: 'var(--soc-accent)' }}>{m.fullName}</strong>
                             <span className="material-metadata">
-                              {m.email} · {m.department} · {m.yearOfStudy} · {m.trackInterest}
+                              {m.email}
+                              {m.whatsappNumber ? ` · WhatsApp: ${m.whatsappNumber}` : ''} ·{' '}
+                              {m.department} · {m.yearOfStudy} · {m.trackInterest}
                             </span>
                             {m.goals && (
                               <p style={{ fontSize: 13, marginTop: 6 }}>Goal: {m.goals}</p>
@@ -585,8 +622,8 @@ export function AdminPage() {
                         </li>
                       ))}
                     </ul>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 <div className="connect-grid">
                   <div>
@@ -655,7 +692,9 @@ export function AdminPage() {
                                 <BadgePill tier={badge.tier} count={count} showCount />
                               </div>
                               <span className="material-metadata">
-                                {m.email} · {m.department} · {m.yearOfStudy} · {m.trackInterest}
+                                {m.email}
+                                {m.whatsappNumber ? ` · WhatsApp: ${m.whatsappNumber}` : ''} ·{' '}
+                                {m.department} · {m.yearOfStudy} · {m.trackInterest}
                               </span>
                             </div>
                             <div className="admin-row-actions" style={{ flexWrap: 'wrap' }}>
@@ -794,6 +833,16 @@ export function AdminPage() {
                           placeholder="chidi@fet.edu"
                           value={newEmail}
                           onChange={(e) => setNewEmail(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="adm-mem-wa">WhatsApp number (optional)</label>
+                        <input
+                          id="adm-mem-wa"
+                          type="tel"
+                          placeholder="+237 670 000 000"
+                          value={newWhatsapp}
+                          onChange={(e) => setNewWhatsapp(e.target.value)}
                         />
                       </div>
                       <div className="form-field">
