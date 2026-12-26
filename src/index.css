@@ -2596,13 +2596,7 @@ html[data-theme='dark'] .tier-badge--diamond {
 /* ================= FET AI FLOATING ASSISTANT ================= */
 .fet-ai-root {
   position: fixed;
-  right: 22px;
-  bottom: 22px;
   z-index: 150;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
   pointer-events: none;
 }
 
@@ -2611,53 +2605,47 @@ html[data-theme='dark'] .tier-badge--diamond {
 }
 
 .fet-ai-launcher {
-  position: relative;
+  position: fixed;
+  z-index: 151;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 18px 12px 14px;
+  gap: 8px;
+  padding: 11px 16px 11px 13px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   background: var(--soc-accent);
   color: #ffffff;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  box-shadow: 0 14px 32px rgba(40, 12, 68, 0.34);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+  letter-spacing: 0.015em;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 12px 28px rgba(40, 12, 68, 0.32);
+  transition: box-shadow 0.18s ease, background 0.18s ease;
 }
 
 .fet-ai-launcher:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 18px 38px rgba(40, 12, 68, 0.42);
+  box-shadow: 0 16px 34px rgba(40, 12, 68, 0.42);
+}
+
+.fet-ai-launcher--dragging {
+  cursor: grabbing;
+  box-shadow: 0 18px 40px rgba(40, 12, 68, 0.46);
 }
 
 .fet-ai-launcher--open {
-  padding: 12px;
+  padding: 11px 13px;
 }
 
 .fet-ai-launcher--open .fet-ai-launcher__label {
   display: none;
 }
 
-.fet-ai-launcher__pulse {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: #7be0c3;
-  box-shadow: 0 0 0 2px var(--soc-accent);
-}
-
-.fet-ai-launcher--open .fet-ai-launcher__pulse {
-  display: none;
-}
-
 .fet-ai-panel {
+  position: fixed;
+  z-index: 150;
   width: min(380px, calc(100vw - 28px));
   height: min(560px, calc(100vh - 120px));
   height: min(560px, calc(100dvh - 120px));
@@ -2749,14 +2737,33 @@ html[data-theme='dark'] .tier-badge--diamond {
 
 .fet-ai-body {
   flex: 1;
-  overflow-y: auto;
+  min-height: 0;
+  overflow-y: scroll;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--soc-accent) var(--soc-surface);
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.fet-ai-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.fet-ai-body::-webkit-scrollbar-track {
+  background: var(--soc-surface);
+}
+
+.fet-ai-body::-webkit-scrollbar-thumb {
+  background: var(--soc-accent);
+  border-radius: 999px;
+}
+
+.fet-ai-body::-webkit-scrollbar-thumb:hover {
+  background: #2b0742;
 }
 
 .fet-ai-msg {
@@ -2930,11 +2937,6 @@ html[data-theme='dark'] .tier-badge--diamond {
 }
 
 @media (max-width: 640px) {
-  .fet-ai-root {
-    right: 14px;
-    bottom: 14px;
-  }
-
   .fet-ai-panel {
     width: calc(100vw - 24px);
     height: min(74dvh, 520px);

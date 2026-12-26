@@ -15,6 +15,39 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5173',
 ];
 
+// Simple per-instance rate limiter: 12 requests per minute per client IP
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 12;
+const ipBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(req: Request): { allowed: boolean; retryAfterSec: number } {
+  const forwarded = req.headers.get('x-forwarded-for') ?? '';
+  const ip = forwarded.split(',')[0].trim() || req.headers.get('cf-connecting-ip') || 'unknown';
+  const now = Date.now();
+  const entry = ipBuckets.get(ip);
+
+  if (!entry || now >= entry.resetAt) {
+    ipBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    // Prune stale buckets occasionally to keep memory bounded
+    if (ipBuckets.size > 500) {
+      for (const [k, v] of ipBuckets) {
+        if (now >= v.resetAt) ipBuckets.delete(k);
+      }
+    }
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    };
+  }
+
+  entry.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function corsHeaders(origin: string | null) {
   const allow = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
@@ -39,6 +72,20 @@ serve(async (req) => {
 
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
+  }
+
+  const rl = checkRateLimit(req);
+  if (!rl.allowed) {
+    return new Response(
+      JSON.stringify({
+        error: 'Rate limit reached. Please wait a moment and try again.',
+        retryAfterSec: rl.retryAfterSec,
+      }),
+      {
+        status: 429,
+        headers: { ...headers, 'Retry-After': String(rl.retryAfterSec) },
+      }
+    );
   }
 
   const apiKey = Deno.env.get('GEMINI_API_KEY');
@@ -95,6 +142,13 @@ serve(async (req) => {
         }),
       }
     );
+
+    if (geminiRes.status === 429) {
+      return new Response(
+        JSON.stringify({ error: 'AI service is busy right now. Please try again shortly.' }),
+        { status: 429, headers: { ...headers, 'Retry-After': '30' } }
+      );
+    }
 
     if (!geminiRes.ok) {
       const errText = await geminiRes.text();

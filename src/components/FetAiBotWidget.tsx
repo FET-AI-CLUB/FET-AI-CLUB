@@ -1,4 +1,12 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Link, useLocation } from '../router/Router';
 import {
   FET_AI_QUICK_PROMPTS,
@@ -6,33 +14,57 @@ import {
   type FetAiMessage,
 } from '../services/fetAiAssistantService';
 
-function FetAiOrbIcon({ size = 26 }: { size?: number }) {
+const POS_STORAGE_KEY = 'fet-ai-launcher-pos';
+const EDGE_MARGIN = 14;
+const DRAG_THRESHOLD_PX = 6;
+
+interface Position {
+  x: number;
+  y: number;
+}
+
+function clampPosition(pos: Position, btnWidth: number, btnHeight: number): Position {
+  const maxX = Math.max(EDGE_MARGIN, window.innerWidth - btnWidth - EDGE_MARGIN);
+  const maxY = Math.max(EDGE_MARGIN, window.innerHeight - btnHeight - EDGE_MARGIN);
+  return {
+    x: Math.min(Math.max(EDGE_MARGIN, pos.x), maxX),
+    y: Math.min(Math.max(EDGE_MARGIN, pos.y), maxY),
+  };
+}
+
+function getDefaultPosition(btnWidth: number, btnHeight: number): Position {
+  return clampPosition(
+    {
+      x: window.innerWidth - btnWidth - 22,
+      y: window.innerHeight - btnHeight - 22,
+    },
+    btnWidth,
+    btnHeight
+  );
+}
+
+/** Clean, minimal chat bubble icon — no sparkles, orbits, or robot clichés. */
+function FetAiChatIcon({ size = 22 }: { size?: number }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 36 36"
+      viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
     >
-      <ellipse
-        cx="18"
-        cy="18"
-        rx="15"
-        ry="7.5"
-        transform="rotate(-24 18 18)"
-        stroke="currentColor"
-        strokeWidth="2.1"
-      />
       <path
-        d="M11 26L18 9L25 26"
+        d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7A2.5 2.5 0 0 1 16.5 16H11l-4.2 3.3c-.45.35-1.1.03-1.1-.54V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z"
         stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+        strokeWidth="1.9"
         strokeLinejoin="round"
       />
-      <circle cx="18" cy="20.5" r="2.2" fill="currentColor" />
-      <circle cx="29.5" cy="9.5" r="2.5" fill="#7be0c3" />
+      <path
+        d="M8.5 9h7M8.5 12h4.5"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -86,10 +118,59 @@ export function FetAiBotWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [messages, setMessages] = useState<FetAiMessage[]>([WELCOME_MESSAGE]);
 
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const [pos, setPos] = useState<Position>(() => {
+    if (typeof window === 'undefined') return { x: 22, y: 22 };
+    try {
+      const saved = localStorage.getItem(POS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Position>;
+        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          return clampPosition({ x: parsed.x, y: parsed.y }, 112, 48);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return getDefaultPosition(112, 48);
+  });
+
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const syncClamp = useCallback((candidate?: Position) => {
+    const rect = launcherRef.current?.getBoundingClientRect();
+    const w = rect?.width || 112;
+    const h = rect?.height || 48;
+    setPos((prev) => clampPosition(candidate ?? prev, w, h));
+  }, []);
+
+  useEffect(() => {
+    syncClamp();
+    const onResize = () => syncClamp();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [syncClamp, open]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(pos));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [pos]);
 
   useEffect(() => {
     if (!open) return;
@@ -108,6 +189,75 @@ export function FetAiBotWidget() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pos.x,
+      originY: pos.y,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const ds = dragStateRef.current;
+    if (!ds || ds.pointerId !== e.pointerId) return;
+    const dx = e.clientX - ds.startX;
+    const dy = e.clientY - ds.startY;
+    if (!ds.moved && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
+      ds.moved = true;
+      setDragging(true);
+    }
+    if (ds.moved) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setPos(clampPosition({ x: ds.originX + dx, y: ds.originY + dy }, rect.width, rect.height));
+    }
+  };
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const ds = dragStateRef.current;
+    if (!ds || ds.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    setDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (!ds.moved) {
+      setOpen((prev) => !prev);
+    }
+  };
+
+  const handlePointerCancel = () => {
+    dragStateRef.current = null;
+    setDragging(false);
+  };
+
+  // Position chat panel smartly so it stays on screen regardless of where the icon is dragged
+  const getPanelStyle = () => {
+    if (typeof window === 'undefined') return {};
+    const isBottomHalf = pos.y > window.innerHeight * 0.45;
+    const isRightHalf = pos.x > window.innerWidth * 0.45;
+    const btnRect = launcherRef.current?.getBoundingClientRect();
+    const btnH = btnRect?.height || 48;
+    const btnW = btnRect?.width || 56;
+
+    const style: Record<string, string | number> = {};
+    if (isRightHalf) {
+      style.right = Math.max(EDGE_MARGIN, window.innerWidth - (pos.x + btnW));
+    } else {
+      style.left = Math.max(EDGE_MARGIN, pos.x);
+    }
+    if (isBottomHalf) {
+      style.bottom = Math.max(EDGE_MARGIN, window.innerHeight - pos.y + 10);
+    } else {
+      style.top = Math.max(EDGE_MARGIN, pos.y + btnH + 10);
+    }
+    return style;
+  };
 
   const sendPrompt = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -152,6 +302,7 @@ export function FetAiBotWidget() {
       {open && (
         <section
           className="fet-ai-panel"
+          style={getPanelStyle()}
           role="dialog"
           aria-modal="false"
           aria-label="FET AI Club Assistant"
@@ -159,7 +310,7 @@ export function FetAiBotWidget() {
           <header className="fet-ai-header">
             <div className="fet-ai-header__id">
               <span className="fet-ai-avatar">
-                <FetAiOrbIcon size={22} />
+                <FetAiChatIcon size={20} />
               </span>
               <div>
                 <div className="fet-ai-title">FET AI</div>
@@ -269,14 +420,19 @@ export function FetAiBotWidget() {
       )}
 
       <button
+        ref={launcherRef}
         type="button"
-        className={`fet-ai-launcher ${open ? 'fet-ai-launcher--open' : ''}`}
-        onClick={() => setOpen((prev) => !prev)}
-        aria-label={open ? 'Close FET AI assistant' : 'Ask FET AI assistant'}
+        className={`fet-ai-launcher ${open ? 'fet-ai-launcher--open' : ''} ${dragging ? 'fet-ai-launcher--dragging' : ''}`}
+        style={{ left: pos.x, top: pos.y }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        aria-label={open ? 'Close FET AI assistant (drag to move)' : 'Open FET AI assistant (drag to move)'}
         aria-expanded={open}
+        title="Click to chat · Drag to move"
       >
-        <span className="fet-ai-launcher__pulse" aria-hidden="true" />
-        <FetAiOrbIcon size={26} />
+        <FetAiChatIcon size={21} />
         <span className="fet-ai-launcher__label">FET AI</span>
       </button>
     </div>
