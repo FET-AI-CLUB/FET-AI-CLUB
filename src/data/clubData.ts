@@ -142,16 +142,45 @@ export function getBadgeForCount(count: number): BadgeMeta {
 export const CLUB_INFO = {
   shortName: 'FET AI Club',
   fullName: 'FET Artificial Intelligence Club',
-  tagline: 'For everyone at FET curious about AI. Learn, research and build with us.',
+  school: 'University of Buea',
+  faculty: 'Faculty of Engineering & Technology (FET)',
+  association: 'FET Students Association (FETSA)',
+  primaryFocus: 'Machine Learning & Applied AI',
+  tagline:
+    'Machine Learning & Applied AI at the Faculty of Engineering & Technology, University of Buea. Learn, research and build with us.',
   email: 'fetaiclub1@gmail.com',
   githubUrl: 'https://github.com/FET-AI-CLUB',
   linkedinUrl: 'https://www.linkedin.com/company/145418704/',
   quote: {
     text: '“Artificial intelligence is the new electricity — and student engineers are wiring the grid.”',
     author: 'FET Artificial Intelligence Club',
-    role: 'Faculty of Engineering & Technology · University of Buea',
+    role: 'Faculty of Engineering & Technology (FET · FETSA) · University of Buea',
   },
 };
+
+export const INSTITUTION_SEALS = [
+  {
+    id: 'ub',
+    src: '/logo-ub.png',
+    abbr: 'UB',
+    name: 'University of Buea',
+    alt: 'University of Buea official crest',
+  },
+  {
+    id: 'fet',
+    src: '/logo-fet.png',
+    abbr: 'FET',
+    name: 'Faculty of Engineering & Technology',
+    alt: 'Faculty of Engineering and Technology official seal',
+  },
+  {
+    id: 'fetsa',
+    src: '/logo-fetsa.png',
+    abbr: 'FETSA',
+    name: 'FET Students Association',
+    alt: 'FET Students Association official seal',
+  },
+] as const;
 
 export const PUBLISHED_TUTORIALS: TutorialItem[] = [
   {
@@ -434,24 +463,24 @@ export const EARLIER_GITHUB_SERIES = [
 
 export const RESEARCH_PILLARS = [
   {
-    title: 'Computational Foundations',
+    title: 'Machine Learning Foundations',
     description:
-      'The theory and algorithms behind AI: learning dynamics, convex & non-convex optimisation, probabilistic inference, and formal reasoning.',
+      'Our core engineering track: supervised & unsupervised learning, feature engineering, optimisation, classical ML baselines, and neural network theory.',
   },
   {
-    title: 'Applied Robotics & Edge AI',
+    title: 'Applied Robotics & Edge ML',
     description:
-      'AI that interacts with the physical world: embedded inference, sensor fusion, robot control, and efficient models on constrained FET hardware.',
+      'Machine learning that runs in the physical world: embedded inference, computer vision, sensor fusion, and efficient models on constrained FET hardware.',
   },
   {
-    title: 'Human-Centred & Safe AI',
+    title: 'Reliable & Interpretable ML',
     description:
-      'How AI works reliably with people: mechanistic interpretability, red-teaming, fairness, privacy-preserving learning, and rigorous evaluation.',
+      'Understanding how and why models behave: evaluation harnesses, robustness, interpretability, fairness, and privacy-preserving learning.',
   },
   {
-    title: 'AI for Engineering & Healthcare',
+    title: 'ML for Engineering & Healthcare',
     description:
-      'Applying machine learning to real scientific bottlenecks: medical imaging, smart grids, predictive maintenance, and materials discovery.',
+      'Applying machine learning to real scientific bottlenecks: medical diagnostics, smart grids, predictive maintenance, and agricultural/industrial sensing.',
   },
 ];
 

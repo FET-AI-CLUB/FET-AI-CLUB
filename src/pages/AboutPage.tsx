@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowRightIcon, ClubEmblem } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
-import { CLUB_PRINCIPLES, CORE_TEAM_SEED, type CoreTeamMember } from '../data/clubData';
+import {
+  CLUB_PRINCIPLES,
+  CORE_TEAM_SEED,
+  INSTITUTION_SEALS,
+  type CoreTeamMember,
+} from '../data/clubData';
 import { Link } from '../router/Router';
 import { clubDataService } from '../services/clubDataService';
 
@@ -28,8 +33,10 @@ export function AboutPage() {
           </div>
           <h1>About Us</h1>
           <p>
-            A student community at the Faculty of Engineering &amp; Technology for learning,
-            building and researching AI, safely and responsibly.
+            A student community at the <strong>Faculty of Engineering &amp; Technology (FET)</strong>,{' '}
+            <strong>University of Buea</strong> — under <strong>FETSA</strong> — focused on
+            learning, researching, and building <strong>Machine Learning</strong> &amp; applied AI
+            responsibly.
           </p>
           <div className="society-actions">
             <Link className="society-button" to="/connect/">
@@ -39,15 +46,26 @@ export function AboutPage() {
               Member Portal <ArrowRightIcon />
             </Link>
           </div>
+
+          <div className="campus-strip campus-strip--left" aria-label="Official University & Student Association seals">
+            {INSTITUTION_SEALS.map((seal) => (
+              <span key={seal.id} className="campus-strip__item">
+                <span className="campus-strip__logo">
+                  <img src={seal.src} alt={seal.alt} width={28} height={28} />
+                </span>
+                <span>{seal.name}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </header>
 
       <section className="society-section society-about">
-        <h2>A club for everyone at FET interested in AI.</h2>
+        <h2>Machine Learning from first principles at UB FET.</h2>
         <p className="society-about__statement" style={{ marginTop: 22 }}>
-          FET Artificial Intelligence Club brings together engineering students who want to
-          understand AI from first principles, build reliable tools, and think seriously about real-
-          world impact.
+          FET Artificial Intelligence Club brings together University of Buea engineering students
+          under FETSA who want to master Machine Learning from first principles, train reliable
+          models, and solve practical engineering problems.
         </p>
         <p>
           We want AI systems to serve people reliably. That means asking not only how fast a model
@@ -87,7 +105,7 @@ export function AboutPage() {
         </div>
       </section>
 
-      <section className="society-section">
+      <section className="society-section" id="principles">
         <div className="society-section__intro">
           <h2>Safe and ethical AI</h2>
           <p>The eight engineering principles we stand by.</p>

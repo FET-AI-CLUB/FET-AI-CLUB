@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
 import { ArrowRightIcon, ClubEmblem } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
-import { CLUB_INFO } from '../data/clubData';
+import { CLUB_INFO, INSTITUTION_SEALS } from '../data/clubData';
 import { Link } from '../router/Router';
 import { clubDataService } from '../services/clubDataService';
 
 const TERM_TRACKS = [
   {
     id: 'labs',
-    label: 'Weekly Labs',
-    title: 'Hands-on ML & LLM Sessions',
+    label: 'Weekly ML Labs',
+    title: 'Hands-on Machine Learning & AI Sessions',
     detail:
-      'Thursdays at 17:30 · Build regression baselines, neural nets from scratch, and tool-using agents in live guided notebooks.',
-    ctaLabel: 'Open tutorials',
+      'Thursdays at 17:30 · Build regression & classification baselines, neural networks from scratch, and applied ML pipelines in live guided notebooks.',
+    ctaLabel: 'Open ML tutorials',
     to: '/our-initiatives/tutorials/',
   },
   {
@@ -83,6 +83,18 @@ export function HomePage() {
           <Link className="society-text-link" to="/connect/">
             Join the club <ArrowRightIcon />
           </Link>
+        </div>
+
+        <div className="campus-strip" aria-label="University of Buea, FET and FETSA affiliations">
+          {INSTITUTION_SEALS.map((seal) => (
+            <span key={seal.id} className="campus-strip__item" title={seal.name}>
+              <span className="campus-strip__logo">
+                <img src={seal.src} alt={seal.alt} width={26} height={26} />
+              </span>
+              <span>{seal.abbr}</span>
+            </span>
+          ))}
+          <span className="campus-strip__ml-tag">Focus: Machine Learning</span>
         </div>
       </header>
 
@@ -155,8 +167,8 @@ export function HomePage() {
         <div className="society-home-directory__pages">
           <Link to="/our-initiatives/tutorials/">
             <div>
-              <h3>Tutorials &amp; learning materials</h3>
-              <p>Weekly ML &amp; LLM notebooks, slide decks and self-study checks.</p>
+              <h3>Machine Learning Tutorials</h3>
+              <p>Core ML notebooks, regression, deep learning decks and self-study checks.</p>
             </div>
             <ArrowRightIcon />
           </Link>
@@ -186,10 +198,10 @@ export function HomePage() {
 
       <aside className="society-section society-home-news" aria-label="FET Research Labs">
         <div>
-          <h2>FET Research Labs · 2026/27 Cohort</h2>
+          <h2>FET Research Labs · 2026/27 ML Cohort</h2>
           <p>
-            Join an interdisciplinary student squad working on edge AI, interpretability, and
-            applied engineering systems.
+            Join an interdisciplinary University of Buea student squad working on machine learning
+            foundations, edge vision, and applied engineering systems.
           </p>
         </div>
         <Link className="society-text-link" to="/our-initiatives/fet-labs/">

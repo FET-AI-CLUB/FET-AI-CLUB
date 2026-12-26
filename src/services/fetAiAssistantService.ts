@@ -100,12 +100,15 @@ function buildSystemContext(snapshot: ClubSnapshot, currentPath: string): string
   ).join('\n');
 
   return [
-    `You are FET AI, the helpful, friendly official assistant for ${CLUB_INFO.fullName} (Faculty of Engineering & Technology, University of Buea).`,
+    `You are FET AI, the helpful, friendly official assistant for ${CLUB_INFO.fullName} at the ${CLUB_INFO.faculty}, ${CLUB_INFO.school} (affiliated with ${CLUB_INFO.association}).`,
     `Current page the visitor is viewing: ${currentPath}`,
     `Always answer concisely and accurately using ONLY the club context below. Never invent private member details, passwords, or QR secret tokens. Never expose internal database or backend implementation details.`,
     ``,
     `CLUB OVERVIEW:`,
     `- Name: ${CLUB_INFO.fullName} (${CLUB_INFO.shortName})`,
+    `- University & Faculty: ${CLUB_INFO.school} · ${CLUB_INFO.faculty}`,
+    `- Student Association: ${CLUB_INFO.association}`,
+    `- Primary Focus: ${CLUB_INFO.primaryFocus} (from supervised/unsupervised ML, regression, trees, and PyTorch deep learning to real-world engineering & edge ML)`,
     `- Tagline: ${CLUB_INFO.tagline}`,
     `- Contact Email: ${CLUB_INFO.email}`,
     `- GitHub: ${CLUB_INFO.githubUrl}`,
@@ -283,13 +286,13 @@ function answerFromKnowledge(query: string, snapshot: ClubSnapshot, currentPath:
     };
   }
 
-  if (/(principle|value|ethic|rule|mission|about|what is|who are)/.test(q)) {
+  if (/(principle|value|ethic|rule|mission|about|what is|who are|fetsa|buea|faculty|focus|machine learning)/.test(q)) {
     const rules = CLUB_PRINCIPLES.map((p) => `• ${p}`).join('\n');
     return {
-      text: `**${CLUB_INFO.fullName}** — *${CLUB_INFO.tagline}*\nFaculty of Engineering & Technology, University of Buea.\n\n**Our Core Principles:**\n${rules}`,
+      text: `**${CLUB_INFO.fullName}** (${CLUB_INFO.school} · ${CLUB_INFO.faculty} · under **${CLUB_INFO.association}**)\n**Primary Focus:** ${CLUB_INFO.primaryFocus}\n*${CLUB_INFO.tagline}*\n\n**Our Core Principles:**\n${rules}`,
       links: [
         { label: 'About Us', to: '/about-us/' },
-        { label: 'Our Initiatives', to: '/our-initiatives/' },
+        { label: 'ML Tutorials', to: '/our-initiatives/tutorials/' },
       ],
     };
   }

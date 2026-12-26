@@ -11,8 +11,8 @@ export function InitiativesPage() {
         <div className="society-hero__copy">
           <h1>Our Initiatives</h1>
           <p>
-            Join a research squad, ship at FET HackAI, learn from weekly workshops, or explore
-            engineering fellowships through our partners.
+            Master Machine Learning in weekly workshops, join an applied FET Labs research squad,
+            or build prototypes with peers at FET HackAI.
           </p>
         </div>
       </header>

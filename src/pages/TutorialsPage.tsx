@@ -69,10 +69,11 @@ export function TutorialsPage() {
 
         <article>
           <div className="markdown">
-            <h1>Tutorials and learning materials</h1>
+            <h1>Machine Learning tutorials &amp; learning materials</h1>
             <p>
-              Explore FET Artificial Intelligence Club tutorial notes, interactive slide decks,
-              concept checks and resources for self-study.
+              Explore FET Artificial Intelligence Club&apos;s Machine Learning curriculum—regression,
+              classification, ensembles, neural networks, slide decks, and concept checks for
+              self-study at the University of Buea.
             </p>
 
             <div className="progress-banner" aria-label="Self-study progress">
@@ -97,9 +98,8 @@ export function TutorialsPage() {
                     <button
                       key={cat}
                       type="button"
-                      className={`filter-pill${
-                        selectedCategory === cat ? ' filter-pill--active' : ''
-                      }`}
+                      className={`filter-pill${selectedCategory === cat ? ' filter-pill--active' : ''
+                        }`}
                       onClick={() => setSelectedCategory(cat)}
                     >
                       {cat}
