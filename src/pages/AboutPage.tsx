@@ -61,45 +61,42 @@ export function AboutPage() {
       </header>
 
       <section className="society-section society-about">
-        <h2>Machine Learning from first principles at UB FET.</h2>
+        <h2>Engineering intelligence from the ground up.</h2>
         <p className="society-about__statement" style={{ marginTop: 22 }}>
           FET Artificial Intelligence Club brings together University of Buea engineering students
-          under FETSA who want to master Machine Learning from first principles, train reliable
-          models, and solve practical engineering problems.
+          who want to move beyond buzzwords — writing clean models from scratch, measuring real
+          failure modes, and shipping tools that hold up outside slide decks.
         </p>
         <p>
-          We want AI systems to serve people reliably. That means asking not only how fast a model
-          trains, but where it fails, how to verify its outputs, and who is affected when it is
-          deployed in real engineering environments.
-        </p>
-        <p style={{ marginTop: 18 }}>
-          Whether you are writing your first Python notebook or training models on embedded hardware,
-          you can learn the foundations, join a research squad, or ship projects alongside peers.
+          Rather than treating models as black boxes, our workshops inspect the maths, the data
+          pipelines, and the hardware constraints underneath them. Whether you join from Software,
+          Computer, Electrical, or Mechanical Engineering, you learn alongside peers building real
+          systems.
         </p>
       </section>
 
       <section className="society-section">
-        <h2>Our goals</h2>
+        <h2>How we create value at FET</h2>
         <div className="society-goals">
           <article>
-            <h3>Make AI accessible</h3>
+            <h3>Hands-on curriculum</h3>
             <p>
-              Give students across every engineering department a clear pathway to understand AI
-              fundamentals and build practical skills.
+              Weekly interactive sessions turn probability, linear algebra, and PyTorch into
+              working code across every level of study.
             </p>
           </article>
           <article>
-            <h3>Support student research</h3>
+            <h3>Reproducible squad projects</h3>
             <p>
-              Help students find collaborators, run disciplined experiments, and share reproducible
-              work with the wider academic community.
+              Student teams collaborate across five engineering domains, run structured benchmarks,
+              and present working demos each semester.
             </p>
           </article>
           <article>
-            <h3>Open up opportunities</h3>
+            <h3>Industry &amp; peer network</h3>
             <p>
-              Connect builders with researchers, alumni engineers, hackathons and practical
-              career-building projects.
+              Connect campus builders with alumni mentors, live coding quizzes, hackathons, and
+              shared technical portfolios on GitHub.
             </p>
           </article>
         </div>

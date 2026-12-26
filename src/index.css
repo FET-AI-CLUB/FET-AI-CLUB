@@ -15,6 +15,9 @@ html[data-theme='light'] {
   --soc-pixel-periwinkle: #a5b5ed;
   --soc-pixel-pink: #f5d8ee;
   --soc-pixel-green: #6b973e;
+  --soc-gold: #c28516;
+  --soc-teal: #0f8572;
+  --soc-cobalt: #2b59c3;
   --soc-code-bg: #f6f3f8;
   --soc-gutter: clamp(22px, 6vw, 88px);
   --soc-width: 1200px;
@@ -39,6 +42,9 @@ html[data-theme='dark'] {
   --soc-pixel-periwinkle: #5a638f;
   --soc-pixel-pink: #815a87;
   --soc-pixel-green: #768d58;
+  --soc-gold: #e6b34c;
+  --soc-teal: #49ccb5;
+  --soc-cobalt: #7fa2ff;
   --soc-code-bg: #22192b;
 
   color-scheme: dark;
@@ -3234,5 +3240,216 @@ html[data-theme='dark'] .tier-badge--diamond {
   .fet-ai-panel {
     width: calc(100vw - 24px);
     height: min(74dvh, 520px);
+  }
+}
+
+/* ================= FET LABS 5-DOMAIN BENTO & SPRINT LAYOUT ================= */
+.pulse-metric--gold .pulse-metric__value::before,
+.pulse-metric--teal .pulse-metric__value::before,
+.pulse-metric--cobalt .pulse-metric__value::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+
+.pulse-metric--gold .pulse-metric__value::before {
+  background: var(--soc-gold);
+}
+
+.pulse-metric--teal .pulse-metric__value::before {
+  background: var(--soc-teal);
+}
+
+.pulse-metric--cobalt .pulse-metric__value::before {
+  background: var(--soc-cobalt);
+}
+
+.society-deadline--accented {
+  border-left: 4px solid var(--soc-gold);
+}
+
+.fet-domain-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 28px;
+}
+
+.fet-domain-card {
+  grid-column: span 2;
+  background: var(--soc-surface);
+  border: 1px solid var(--soc-line);
+  border-top: 3px solid var(--soc-accent);
+  border-radius: 10px;
+  padding: 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+/* Balance 5 items nicely on desktop: 3 on row 1 (span 2 each), 2 wider on row 2 (span 3 each) */
+.fet-domain-card:nth-child(4),
+.fet-domain-card:nth-child(5) {
+  grid-column: span 3;
+}
+
+.fet-domain-card:hover {
+  transform: translateY(-2px);
+}
+
+.fet-domain-card--gold {
+  border-top-color: var(--soc-gold);
+}
+
+.fet-domain-card--teal {
+  border-top-color: var(--soc-teal);
+}
+
+.fet-domain-card--cobalt {
+  border-top-color: var(--soc-cobalt);
+}
+
+.fet-domain-card--green {
+  border-top-color: var(--soc-pixel-green);
+}
+
+.fet-domain-card__code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--soc-muted);
+}
+
+.fet-domain-card--gold .fet-domain-card__code {
+  color: var(--soc-gold);
+}
+
+.fet-domain-card--teal .fet-domain-card__code {
+  color: var(--soc-teal);
+}
+
+.fet-domain-card--cobalt .fet-domain-card__code {
+  color: var(--soc-cobalt);
+}
+
+.fet-domain-card--green .fet-domain-card__code {
+  color: var(--soc-pixel-green);
+}
+
+.fet-domain-card h3 {
+  margin: 0;
+  font-size: 21px;
+  color: var(--soc-accent);
+}
+
+.fet-domain-card p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--soc-muted);
+  line-height: 1.6;
+}
+
+.fet-sprint-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 28px;
+}
+
+.fet-sprint-card {
+  border: 1px dashed var(--soc-line);
+  border-radius: 10px;
+  padding: 22px;
+  background: var(--soc-bg);
+}
+
+.fet-sprint-card__step {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--soc-surface);
+  color: var(--soc-accent);
+  margin-bottom: 12px;
+}
+
+.fet-sprint-card h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.fet-sprint-card p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--soc-muted);
+}
+
+.fet-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 28px;
+}
+
+.fet-role-card {
+  padding: 24px 22px;
+  border: 1px solid var(--soc-line);
+  border-left: 4px solid var(--soc-accent);
+  border-radius: 10px;
+  background: var(--soc-bg);
+}
+
+.fet-role-card--teal {
+  border-left-color: var(--soc-teal);
+}
+
+.fet-role-card--cobalt {
+  border-left-color: var(--soc-cobalt);
+}
+
+.fet-role-card--gold {
+  border-left-color: var(--soc-gold);
+}
+
+.fet-role-card__tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--soc-muted);
+  margin-bottom: 8px;
+}
+
+.fet-role-card h3 {
+  margin: 0 0 10px;
+  font-size: 21px;
+}
+
+.fet-role-card p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--soc-muted);
+}
+
+@media (max-width: 900px) {
+  .fet-domain-grid,
+  .fet-sprint-steps,
+  .fet-roles-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fet-domain-card,
+  .fet-domain-card:nth-child(4),
+  .fet-domain-card:nth-child(5) {
+    grid-column: span 1;
   }
 }

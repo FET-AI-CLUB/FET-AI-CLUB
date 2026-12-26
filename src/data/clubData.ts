@@ -417,70 +417,85 @@ def attention(Q, K, V, mask=None):
 
 export const ARCHIVE_YEARS: ArchiveYear[] = [
   {
-    slug: '2024-2025',
-    label: '2024/25',
-    shortLabel: '2024-2025',
+    slug: '2026-2027',
+    label: '2026/27',
+    shortLabel: '2026-2027',
     description:
-      'Materials from the 2024/25 tutorial series, kept for self-study. The original live campus sessions have finished.',
-    repoUrl: 'https://github.com/FET-AI-CLUB/ml-tutorials-2024-25',
+      'Active notebooks, datasets, and session guides for the 2026/27 academic year at the Faculty of Engineering & Technology, University of Buea.',
+    repoUrl: 'https://github.com/FET-AI-CLUB',
     sessions: [
-      { number: '0', title: 'Introduction to AI & Campus Compute Setup', topic: 'Foundations', notesSummary: 'Python environments, Conda/uv, and Git workflows for ML projects.' },
-      { number: '1', title: 'Introduction to Scientific Python & NumPy', topic: 'Tooling', notesSummary: 'Vectorised arrays, broadcasting, and Pandas data hygiene.' },
-      { number: '2', title: 'Linear & Multivariate Regression', topic: 'Supervised ML', notesSummary: 'OLS, gradient descent, and loss surfaces.' },
-      { number: '3', title: 'Classification & Logistic Regression', topic: 'Supervised ML', notesSummary: 'Cross-entropy loss, precision/recall, and ROC curves.' },
-      { number: '4', title: 'Trees, Ensembles & Feature Engineering', topic: 'Applied ML', notesSummary: 'Random forests, gradient boosting, and tabular benchmarks.' },
-      { number: '5', title: 'Neural Networks in PyTorch', topic: 'Deep Learning', notesSummary: 'Autograd, DataLoaders, and training loops.' },
-      { number: '6', title: 'Visual Computing & CNNs', topic: 'Computer Vision', notesSummary: 'Convolutions, pooling, and transfer learning with ResNet.' },
-      { number: '7', title: 'Generative Visual Computing', topic: 'Generative AI', notesSummary: 'Autoencoders, VAEs, and diffusion intuition.' },
-      { number: '8', title: 'Sequence Models & Attention', topic: 'NLP', notesSummary: 'Tokenisation, embeddings, and self-attention.' },
-      { number: '9', title: 'Introduction to Transformers & Tool Agents', topic: 'LLMs', notesSummary: 'Decoder-only architectures, prompting, and structured tool calls.' },
-    ],
-  },
-  {
-    slug: '2023-2024',
-    label: '2023/24',
-    shortLabel: '2023-2024',
-    description:
-      'Materials from the 2023/24 inaugural FET AI Club series, preserved for reference and self-paced study.',
-    repoUrl: 'https://github.com/FET-AI-CLUB/ml-tutorials-2023-24',
-    sessions: [
-      { number: '0', title: 'Setting Up Your ML Toolkit', topic: 'Tooling', notesSummary: 'Jupyter notebooks, Colab, and reproducible dependencies.' },
-      { number: '1', title: 'Probability & Linear Algebra Refresher', topic: 'Maths', notesSummary: 'Matrix derivatives, eigenvalues, and Bayes rule.' },
-      { number: '2', title: 'Regression & Bias-Variance Trade-off', topic: 'Supervised ML', notesSummary: 'Polynomial features and regularisation.' },
-      { number: '3', title: 'Support Vector Machines & Clustering', topic: 'Classical ML', notesSummary: 'Margins, kernels, and k-means.' },
-      { number: '4', title: 'Deep Feedforward Networks', topic: 'Deep Learning', notesSummary: 'Backpropagation and activation design.' },
-      { number: '5', title: 'Convolutional Networks for Engineering Imagery', topic: 'Vision', notesSummary: 'Defect detection and spatial feature maps.' },
-      { number: '6', title: 'Intro to Reinforcement Learning', topic: 'Control', notesSummary: 'MDPs, Q-learning, and policy gradients.' },
+      {
+        number: '1',
+        title: 'Intro to Machine Learning & Evaluation Splits',
+        topic: 'Foundations',
+        notesSummary: 'Supervised vs. unsupervised workflows, baseline Ridge models, and generalisation checks.',
+      },
+      {
+        number: '2',
+        title: 'Multivariate Regression & Regularisation',
+        topic: 'Statistical ML',
+        notesSummary: 'Normal equations, gradient descent loops, and L1/L2 shrinkage on sensor data.',
+      },
+      {
+        number: '3',
+        title: 'Neural Networks & Reverse-Mode Autodiff',
+        topic: 'Deep Learning',
+        notesSummary: 'Non-linear activations, computation graphs, and training stability in PyTorch.',
+      },
+      {
+        number: '4',
+        title: 'Transformers, Attention & Tool Evaluation',
+        topic: 'Applied AI',
+        notesSummary: 'Scaled dot-product attention, causal masking, and grounded retrieval harnesses.',
+      },
     ],
   },
 ];
 
-export const EARLIER_GITHUB_SERIES = [
-  { label: '2021/22: Season 1 — Foundations', url: 'https://github.com/FET-AI-CLUB/season-1-foundations' },
-  { label: '2022/23: Season 2 — Deep Learning & Vision', url: 'https://github.com/FET-AI-CLUB/season-2-deep-learning' },
-  { label: '2023/24: Season 3 — Transformers & Agents', url: 'https://github.com/FET-AI-CLUB/season-3-transformers' },
-];
+export const EARLIER_GITHUB_SERIES: Array<{ label: string; url: string }> = [];
 
-export const RESEARCH_PILLARS = [
+export interface LabDomain {
+  code: string;
+  title: string;
+  accent: 'gold' | 'teal' | 'cobalt' | 'plum' | 'green';
+  description: string;
+}
+
+export const LAB_DOMAINS: LabDomain[] = [
   {
-    title: 'Machine Learning Foundations',
+    code: '01',
+    title: 'Statistical & Core Machine Learning',
+    accent: 'plum',
     description:
-      'Our core engineering track: supervised & unsupervised learning, feature engineering, optimisation, classical ML baselines, and neural network theory.',
+      'Linear baselines, tree ensembles, clustering, cross-validation, and disciplined optimisation built cleanly from scratch in Python.',
   },
   {
-    title: 'Applied Robotics & Edge ML',
+    code: '02',
+    title: 'Computer Vision & Campus Sensing',
+    accent: 'cobalt',
     description:
-      'Machine learning that runs in the physical world: embedded inference, computer vision, sensor fusion, and efficient models on constrained FET hardware.',
+      'Image classification, hardware defect inspection, and compact vision models trained on practical campus and laboratory imagery.',
   },
   {
-    title: 'Reliable & Interpretable ML',
+    code: '03',
+    title: 'Embedded & Edge Intelligence',
+    accent: 'teal',
     description:
-      'Understanding how and why models behave: evaluation harnesses, robustness, interpretability, fairness, and privacy-preserving learning.',
+      'Quantised inference, sensor-fusion pipelines, and low-footprint neural architectures running efficiently on student laptops and microcontrollers.',
   },
   {
-    title: 'ML for Engineering & Healthcare',
+    code: '04',
+    title: 'Local Infrastructure, Climate & Health',
+    accent: 'gold',
     description:
-      'Applying machine learning to real scientific bottlenecks: medical diagnostics, smart grids, predictive maintenance, and agricultural/industrial sensing.',
+      'Predictive analytics for regional challenges: solar microgrid forecasting, crop disease screening, water telemetry, and triage tools.',
+  },
+  {
+    code: '05',
+    title: 'Evaluation, Interpretability & Safety',
+    accent: 'green',
+    description:
+      'Structured test suites, failure-mode auditing, latency benchmarking, and transparent model behaviour before anything ships.',
   },
 ];
 

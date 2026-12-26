@@ -151,8 +151,8 @@ export function TutorialsPage() {
               )}
             </div>
 
-            <h2 id="earlier-tutorial-series">Earlier tutorial series</h2>
-            <p>Notebooks, slides and session guides from 2023/24 and 2024/25.</p>
+            <h2 id="earlier-tutorial-series">Academic year archives</h2>
+            <p>Course packs and lecture notebooks organised by academic year.</p>
 
             <h2 id="browse-by-academic-year">Browse by academic year</h2>
             <div className="society-archive-directory">
@@ -168,20 +168,22 @@ export function TutorialsPage() {
               ))}
             </div>
 
-            <h2 id="earlier-series-on-github">Earlier series on GitHub</h2>
-            <ul>
-              {EARLIER_GITHUB_SERIES.map((series) => (
-                <li key={series.label}>
-                  <a href={series.url} target="_blank" rel="noopener noreferrer">
-                    {series.label} <ExternalLinkIcon size={11} />
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <p>
-              Resource links are preserved from the original FET AI Club campus sessions for
-              reference and independent review.
-            </p>
+            <h2 id="earlier-series-on-github">Earlier series</h2>
+            {EARLIER_GITHUB_SERIES.length > 0 ? (
+              <ul>
+                {EARLIER_GITHUB_SERIES.map((series) => (
+                  <li key={series.label}>
+                    <a href={series.url} target="_blank" rel="noopener noreferrer">
+                      {series.label} <ExternalLinkIcon size={11} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p style={{ color: 'var(--soc-muted)', fontSize: 14 }}>
+                Earlier repository series will appear here once past seasons are archived.
+              </p>
+            )}
           </div>
         </article>
 

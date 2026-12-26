@@ -1,6 +1,6 @@
 import { ArrowRightIcon, ClubEmblem } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
-import { RESEARCH_PILLARS } from '../data/clubData';
+import { LAB_DOMAINS } from '../data/clubData';
 import { Link } from '../router/Router';
 
 export function InitiativesPage() {
@@ -32,11 +32,11 @@ export function InitiativesPage() {
             </div>
             <div className="society-nexus-feature__details">
               <ul>
-                {RESEARCH_PILLARS.map((p) => (
-                  <li key={p.title}>{p.title}</li>
+                {LAB_DOMAINS.map((d) => (
+                  <li key={d.title}>{d.title}</li>
                 ))}
               </ul>
-              <p>Cohort 2026/27 · Open to FET undergraduates &amp; postgraduates</p>
+              <p>2026/27 Cohort · Open to FET undergraduates &amp; postgraduates</p>
             </div>
           </article>
 

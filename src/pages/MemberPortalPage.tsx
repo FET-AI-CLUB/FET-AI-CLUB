@@ -638,7 +638,7 @@ export function MemberPortalPage() {
                 <Link to="/our-initiatives/fet-labs/">
                   <div>
                     <h3>FET Research Labs</h3>
-                    <p>Explore the four research pillars and student project squads.</p>
+                    <p>Explore our five applied build domains and student project squads.</p>
                   </div>
                   <ArrowRightIcon />
                 </Link>

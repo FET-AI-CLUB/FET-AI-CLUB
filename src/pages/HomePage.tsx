@@ -109,15 +109,15 @@ export function HomePage() {
 
       <section className="society-section pulse-strip" aria-label="Active this term at FET">
         <div className="pulse-metrics">
-          <div className="pulse-metric">
-            <div className="pulse-metric__value">4</div>
-            <div className="pulse-metric__label">Engineering research pillars</div>
+          <div className="pulse-metric pulse-metric--gold">
+            <div className="pulse-metric__value">5</div>
+            <div className="pulse-metric__label">Applied build domains</div>
           </div>
-          <div className="pulse-metric">
+          <div className="pulse-metric pulse-metric--teal">
             <div className="pulse-metric__value">{totalTutorials}+</div>
             <div className="pulse-metric__label">Interactive tutorial decks</div>
           </div>
-          <div className="pulse-metric">
+          <div className="pulse-metric pulse-metric--cobalt">
             <div className="pulse-metric__value">Weekly</div>
             <div className="pulse-metric__label">Campus build &amp; paper labs</div>
           </div>

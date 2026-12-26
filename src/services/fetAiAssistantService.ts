@@ -3,7 +3,7 @@ import {
   BADGE_TIERS,
   CLUB_INFO,
   CLUB_PRINCIPLES,
-  RESEARCH_PILLARS,
+  LAB_DOMAINS,
   type BlogPost,
   type ClubEvent,
   type CoreTeamMember,
@@ -85,7 +85,7 @@ function buildSystemContext(snapshot: ClubSnapshot, currentPath: string): string
     .map((m) => `- ${m.name}: ${m.role}`)
     .join('\n');
 
-  const pillarsText = RESEARCH_PILLARS.map((p) => `- ${p.title}: ${p.description}`).join('\n');
+  const pillarsText = LAB_DOMAINS.map((p) => `- ${p.title}: ${p.description}`).join('\n');
 
   const journalText = snapshot.journal
     .map((j) => `- ${j.title} (${j.paper}) — ${j.date}, presented by ${j.presenter}: ${j.summary}`)
@@ -157,7 +157,7 @@ function buildSystemContext(snapshot: ClubSnapshot, currentPath: string): string
     `TUTORIAL ARCHIVES:`,
     archiveText,
     ``,
-    `FET RESEARCH LABS PILLARS:`,
+    `FET LABS APPLIED DOMAINS (5):`,
     pillarsText,
     ``,
     `JOURNAL CLUB:`,
@@ -240,18 +240,18 @@ function answerFromKnowledge(query: string, snapshot: ClubSnapshot, currentPath:
       .join('\n');
     const arch = ARCHIVE_YEARS.map((y) => `• ${y.label} (${y.sessions.length} archived sessions)`).join('\n');
     return {
-      text: `**Published Tutorials:**\n${tuts}\n\n**Past Archives (self-study):**\n${arch}\n\nApproved members can track completed tutorials right inside each lesson and in the Member Portal.`,
+      text: `**Published Tutorials:**\n${tuts}\n\n**Academic Year Curriculum:**\n${arch}\n\nApproved members can track completed tutorials right inside each lesson and in the Member Portal.`,
       links: [
         { label: 'Browse Tutorials', to: '/our-initiatives/tutorials/' },
-        { label: '2024/25 Archive', to: '/our-initiatives/tutorials/2024-2025/' },
+        { label: '2026-2027 Curriculum', to: '/our-initiatives/tutorials/2026-2027/' },
       ],
     };
   }
 
-  if (/(lab|research|pillar|robotics|edge|safe|healthcare|project|squad)/.test(q)) {
-    const pillars = RESEARCH_PILLARS.map((p) => `• **${p.title}** — ${p.description}`).join('\n');
+  if (/(lab|research|domain|pillar|robotics|edge|safe|healthcare|project|squad)/.test(q)) {
+    const domains = LAB_DOMAINS.map((p) => `• **${p.code} · ${p.title}** — ${p.description}`).join('\n');
     return {
-      text: `**FET Research Labs** pairs student squads with mentors across four pillars:\n\n${pillars}`,
+      text: `**FET Labs** pairs student squads across **five applied build domains**:\n\n${domains}`,
       links: [
         { label: 'Explore FET Labs', to: '/our-initiatives/fet-labs/' },
         { label: 'Our Initiatives', to: '/our-initiatives/' },
