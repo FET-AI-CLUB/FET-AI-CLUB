@@ -86,10 +86,28 @@ export interface MemberQuizStandings {
   sessions: QuizSessionHistoryRow[];
 }
 
+export interface PublicQuizQuestion {
+  id: string;
+  prompt: string;
+  options: [string, string, string, string];
+  timeLimitSeconds: number;
+}
+
+export interface PublicQuizSet {
+  id: string;
+  title: string;
+  topic: string;
+  description: string;
+  questions: PublicQuizQuestion[];
+}
+
 export interface QuizAnswerResult {
   ok: boolean;
   alreadyAnswered?: boolean;
   stale?: boolean;
+  isCorrect: boolean;
+  correctIndex: number;
+  explanation: string;
   pointsAwarded: number;
   answerOrder: number;
   correctOrder: number;
@@ -166,7 +184,10 @@ function syncServerClock(serverNow?: unknown) {
   }
 }
 
-export function getQuestionDurationSeconds(room: QuizGameRoom, question?: QuizQuestion): number {
+export function getQuestionDurationSeconds(
+  room: QuizGameRoom,
+  question?: PublicQuizQuestion | QuizQuestion
+): number {
   const fromRoom = room.questionDurations[room.currentQuestionIndex];
   const raw = fromRoom ?? question?.timeLimitSeconds ?? 20;
   return Math.max(5, Number(raw) || 20);
@@ -174,7 +195,7 @@ export function getQuestionDurationSeconds(room: QuizGameRoom, question?: QuizQu
 
 export function getQuestionRemainingSeconds(
   room: QuizGameRoom,
-  question?: QuizQuestion
+  question?: PublicQuizQuestion | QuizQuestion
 ): number {
   const total = getQuestionDurationSeconds(room, question);
   if (room.status !== 'playing') return total;
@@ -243,6 +264,44 @@ export const quizService = {
   async getQuizSetById(setId: string): Promise<QuizSet | undefined> {
     const sets = await this.getQuizSets();
     return sets.find((s) => s.id === setId);
+  },
+
+  async getPublicQuizSetById(setId: string): Promise<PublicQuizSet | undefined> {
+    if (!supabase) {
+      const fallback = INITIAL_QUIZ_SETS.find((s) => s.id === setId);
+      if (!fallback) return undefined;
+      return {
+        id: fallback.id,
+        title: fallback.title,
+        topic: fallback.topic,
+        description: fallback.description,
+        questions: fallback.questions.map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          options: q.options,
+          timeLimitSeconds: q.timeLimitSeconds,
+        })),
+      };
+    }
+
+    const { data, error } = await supabase.rpc('get_public_quiz_sets');
+    if (error || !data) return undefined;
+    const rows = data as Array<Record<string, unknown>>;
+    const found = rows.find((r) => String(r.id) === setId);
+    if (!found) return undefined;
+    const rawQs = Array.isArray(found.questions) ? (found.questions as Array<Record<string, unknown>>) : [];
+    return {
+      id: String(found.id),
+      title: String(found.title),
+      topic: String(found.topic),
+      description: String(found.description),
+      questions: rawQs.map((q) => ({
+        id: String(q.id ?? ''),
+        prompt: String(q.prompt ?? ''),
+        options: (q.options as [string, string, string, string]) ?? ['', '', '', ''],
+        timeLimitSeconds: Math.max(5, Number(q.timeLimitSeconds ?? 20)),
+      })),
+    };
   },
 
   async createQuizSet(input: {
@@ -425,55 +484,47 @@ export const quizService = {
     pin: string;
     nickname: string;
     avatar: string;
-  }): Promise<{ ok: boolean; message: string; room?: QuizGameRoom; player?: QuizPlayer }> {
-    if (!supabase) return { ok: false, message: 'Supabase not configured.' };
-    const room = await this.getGameByPin(params.pin);
-    if (!room) {
-      return { ok: false, message: `No live quiz game found with Game ID “${params.pin}”.` };
-    }
-    if (room.status === 'finished') {
-      return { ok: false, message: `Game #${room.pin} has already ended.` };
-    }
+    playerSecret?: string;
+  }): Promise<{
+    ok: boolean;
+    message: string;
+    room?: QuizGameRoom;
+    player?: QuizPlayer;
+    playerSecret?: string;
+  }> {
+    if (!supabase) return { ok: false, message: 'Quiz service unavailable.' };
 
-    const cleanNick = params.nickname.trim();
-    if (!cleanNick) {
-      return { ok: false, message: 'Please enter a nickname to join.' };
-    }
+    const { data, error } = await supabase.rpc('join_quiz_game', {
+      p_pin: params.pin.trim(),
+      p_nickname: params.nickname.trim(),
+      p_avatar: params.avatar,
+      p_player_secret: params.playerSecret ?? null,
+    });
 
-    const existing = room.players.find(
-      (p) => p.nickname.toLowerCase() === cleanNick.toLowerCase()
-    );
-    if (existing) {
-      return {
-        ok: true,
-        message: `Rejoined Game #${room.pin} as ${existing.nickname}.`,
-        room,
-        player: existing,
-      };
-    }
-
-    const { data: userData } = await supabase.auth.getUser();
-    const { data: inserted, error } = await supabase
-      .from('quiz_players')
-      .insert({
-        pin: room.pin,
-        user_id: userData.user?.id ?? null,
-        nickname: cleanNick,
-        avatar: params.avatar,
-      })
-      .select()
-      .single();
-
-    if (error || !inserted) {
+    if (error || !data) {
       return { ok: false, message: error?.message ?? 'Unable to join game lobby.' };
     }
 
-    const player = mapPlayerRow(inserted as Record<string, unknown>);
-    const nextFeed = [`${player.avatar} ${player.nickname} joined the lobby`, ...room.activityFeed].slice(0, 14);
-    await supabase.from('quiz_games').update({ activity_feed: nextFeed }).eq('pin', room.pin);
+    const res = data as {
+      ok?: boolean;
+      message?: string;
+      player_id?: string;
+      player_secret?: string;
+    };
 
-    const updatedRoom = await this.getGameByPin(room.pin);
-    return { ok: true, message: `Joined Game #${room.pin}!`, room: updatedRoom, player };
+    if (!res.ok || !res.player_id) {
+      return { ok: false, message: res.message ?? 'Unable to join game lobby.' };
+    }
+
+    const updatedRoom = await this.getGameByPin(params.pin.trim());
+    const player = updatedRoom?.players.find((p) => p.id === res.player_id);
+    return {
+      ok: true,
+      message: res.message ?? `Joined Game #${params.pin.trim()}!`,
+      room: updatedRoom,
+      player,
+      playerSecret: res.player_secret,
+    };
   },
 
   async startGame(pin: string): Promise<QuizGameRoom | undefined> {
@@ -533,35 +584,23 @@ export const quizService = {
 
   async tickBots(pin: string): Promise<void> {
     if (!supabase) return;
-    const room = await this.getGameByPin(pin);
-    if (!room || room.status !== 'playing') return;
-    const bots = room.players.filter((p) => p.isBot);
-    if (bots.length === 0) return;
-
-    const remaining = getQuestionRemainingSeconds(room);
-    const duration = getQuestionDurationSeconds(room);
-    if (duration - remaining < 2) return;
-
-    const picked = bots[Math.floor(Math.random() * bots.length)];
-    const correct = Math.random() > 0.25;
-    await supabase.rpc('submit_quiz_answer', {
-      p_pin: pin,
-      p_player_id: picked.id,
-      p_question_index: room.currentQuestionIndex,
-      p_is_correct: correct,
-    });
+    await supabase.rpc('tick_quiz_bots', { p_pin: pin });
   },
 
   async submitQuestionAnswer(params: {
     pin: string;
     playerId: string;
     questionIndex: number;
-    isCorrect: boolean;
+    chosenIndex: number;
+    playerSecret?: string;
   }): Promise<{ room?: QuizGameRoom; result: QuizAnswerResult }> {
     if (!supabase) {
       return {
         result: {
           ok: false,
+          isCorrect: false,
+          correctIndex: 0,
+          explanation: '',
           pointsAwarded: 0,
           answerOrder: 0,
           correctOrder: 0,
@@ -575,13 +614,17 @@ export const quizService = {
       p_pin: params.pin,
       p_player_id: params.playerId,
       p_question_index: params.questionIndex,
-      p_is_correct: params.isCorrect,
+      p_chosen_index: params.chosenIndex,
+      p_player_secret: params.playerSecret ?? null,
     });
 
     if (error || !data) {
       return {
         result: {
           ok: false,
+          isCorrect: false,
+          correctIndex: 0,
+          explanation: '',
           pointsAwarded: 0,
           answerOrder: 0,
           correctOrder: 0,
@@ -599,6 +642,9 @@ export const quizService = {
         ok: Boolean(d.ok),
         alreadyAnswered: Boolean(d.already_answered),
         stale: Boolean(d.stale),
+        isCorrect: Boolean(d.is_correct),
+        correctIndex: Number(d.correct_index ?? 0),
+        explanation: String(d.explanation ?? ''),
         pointsAwarded: Number(d.points_awarded ?? 0),
         answerOrder: Number(d.answer_order ?? 0),
         correctOrder: Number(d.correct_order ?? 0),
@@ -705,130 +751,60 @@ export const quizService = {
   async applyGoldChest(
     pin: string,
     playerId: string,
-    chest: ChestRewardOption
+    questionIndex: number,
+    chest: ChestRewardOption,
+    playerSecret?: string
   ): Promise<{ room?: QuizGameRoom; summary: string }> {
     if (!supabase) return { summary: '' };
-    const room = await this.getGameByPin(pin);
-    if (!room) return { summary: '' };
-    const me = room.players.find((p) => p.id === playerId);
-    if (!me) return { room, summary: '' };
-
-    let summary = chest.detail;
-    let feedMsg = '';
-
-    if (chest.type === 'gain') {
-      const amt = chest.amount ?? 150;
-      await supabase.from('quiz_players').update({ score: me.score + amt }).eq('id', me.id);
-      feedMsg = `${me.avatar} ${me.nickname} found +${amt} gold`;
-    } else if (chest.type === 'double') {
-      const next = Math.max(200, me.score * 2);
-      await supabase.from('quiz_players').update({ score: next }).eq('id', me.id);
-      feedMsg = `${me.avatar} ${me.nickname} doubled their gold!`;
-    } else if (chest.type === 'steal') {
-      const target = [...room.players]
-        .filter((p) => p.id !== playerId && p.score > 0)
-        .sort((a, b) => b.score - a.score)[0];
-      if (target) {
-        const stolen = Math.max(50, Math.round(target.score * 0.25));
-        await supabase.from('quiz_players').update({ score: me.score + stolen }).eq('id', me.id);
-        await supabase
-          .from('quiz_players')
-          .update({ score: Math.max(0, target.score - stolen) })
-          .eq('id', target.id);
-        summary = `Stole ${stolen} gold from ${target.nickname}!`;
-        feedMsg = `${me.avatar} ${me.nickname} stole ${stolen} gold from ${target.nickname}`;
-      }
-    } else if (chest.type === 'swap') {
-      const target = [...room.players]
-        .filter((p) => p.id !== playerId)
-        .sort((a, b) => b.score - a.score)[0];
-      if (target) {
-        await supabase.from('quiz_players').update({ score: target.score }).eq('id', me.id);
-        await supabase.from('quiz_players').update({ score: me.score }).eq('id', target.id);
-        summary = `Swapped gold totals with ${target.nickname}!`;
-        feedMsg = `${me.avatar} ${me.nickname} swapped gold with ${target.nickname}!`;
-      }
-    } else {
-      feedMsg = `${me.avatar} ${me.nickname} opened an empty chest`;
-    }
-
-    if (feedMsg) {
-      await supabase
-        .from('quiz_games')
-        .update({ activity_feed: [feedMsg, ...room.activityFeed].slice(0, 14) })
-        .eq('pin', pin);
-    }
-
+    const { data, error } = await supabase.rpc('apply_quiz_bonus', {
+      p_pin: pin,
+      p_player_id: playerId,
+      p_question_index: questionIndex,
+      p_action: chest.type,
+      p_amount: chest.amount ?? null,
+      p_target_player_id: null,
+      p_player_secret: playerSecret ?? null,
+    });
     const updated = await this.getGameByPin(pin);
-    return { room: updated, summary };
+    if (error || !data) {
+      return { room: updated, summary: error?.message ?? 'Could not open chest.' };
+    }
+    const res = data as { summary?: string };
+    return { room: updated, summary: res.summary ?? chest.detail };
   },
 
   async applyCryptoAction(
     pin: string,
     playerId: string,
+    questionIndex: number,
     action: 'mine' | 'shield' | 'hack',
-    targetPlayerId?: string
+    targetPlayerId?: string,
+    playerSecret?: string
   ): Promise<{ room?: QuizGameRoom; result: CryptoActionResult }> {
-    if (!supabase) return { result: { message: 'Supabase not configured.', delta: 0 } };
-    const room = await this.getGameByPin(pin);
-    if (!room) return { result: { message: 'Room closed', delta: 0 } };
-    const me = room.players.find((p) => p.id === playerId);
-    if (!me) return { room, result: { message: 'Player missing', delta: 0 } };
-
-    let message = '';
-    let delta = 0;
-    let feedMsg = '';
-
-    if (action === 'mine') {
-      delta = 180;
-      await supabase.from('quiz_players').update({ score: me.score + delta }).eq('id', me.id);
-      message = 'Mined +180 FET-Coin!';
-      feedMsg = `${me.avatar} ${me.nickname} mined +180 FET-Coin`;
-    } else if (action === 'shield') {
-      delta = 90;
-      await supabase
-        .from('quiz_players')
-        .update({ score: me.score + delta, shielded: true })
-        .eq('id', me.id);
-      message = 'Firewall Shield activated (+90 FET-Coin bonus)!';
-      feedMsg = `${me.avatar} ${me.nickname} upgraded their Firewall`;
-    } else if (action === 'hack') {
-      const target =
-        room.players.find((p) => p.id === targetPlayerId) ??
-        [...room.players]
-          .filter((p) => p.id !== playerId && p.score > 0)
-          .sort((a, b) => b.score - a.score)[0];
-
-      if (!target || target.score <= 0) {
-        delta = 140;
-        await supabase.from('quiz_players').update({ score: me.score + delta }).eq('id', me.id);
-        message = 'No targets with coins yet — mined +140 FET-Coin instead!';
-      } else if (target.shielded) {
-        delta = 60;
-        await supabase.from('quiz_players').update({ shielded: false }).eq('id', target.id);
-        await supabase.from('quiz_players').update({ score: me.score + delta }).eq('id', me.id);
-        message = `${target.nickname}'s Firewall blocked the full hack! Consolation +60 FET-Coin.`;
-        feedMsg = `${target.nickname}'s Firewall blocked ${me.nickname}'s hack`;
-      } else {
-        delta = Math.max(60, Math.round(target.score * 0.3));
-        await supabase.from('quiz_players').update({ score: me.score + delta }).eq('id', me.id);
-        await supabase
-          .from('quiz_players')
-          .update({ score: Math.max(0, target.score - delta) })
-          .eq('id', target.id);
-        message = `Hacked ${target.nickname} for +${delta} FET-Coin!`;
-        feedMsg = `${me.avatar} ${me.nickname} hacked ${target.nickname} (+${delta})`;
-      }
-    }
-
-    if (feedMsg) {
-      await supabase
-        .from('quiz_games')
-        .update({ activity_feed: [feedMsg, ...room.activityFeed].slice(0, 14) })
-        .eq('pin', pin);
-    }
-
+    if (!supabase) return { result: { message: 'Quiz service unavailable.', delta: 0 } };
+    const { data, error } = await supabase.rpc('apply_quiz_bonus', {
+      p_pin: pin,
+      p_player_id: playerId,
+      p_question_index: questionIndex,
+      p_action: action,
+      p_amount: null,
+      p_target_player_id: targetPlayerId ?? null,
+      p_player_secret: playerSecret ?? null,
+    });
     const updated = await this.getGameByPin(pin);
-    return { room: updated, result: { message, delta } };
+    if (error || !data) {
+      return {
+        room: updated,
+        result: { message: error?.message ?? 'Action failed.', delta: 0 },
+      };
+    }
+    const res = data as { summary?: string; delta?: number };
+    return {
+      room: updated,
+      result: {
+        message: res.summary ?? '',
+        delta: Number(res.delta ?? 0),
+      },
+    };
   },
 };

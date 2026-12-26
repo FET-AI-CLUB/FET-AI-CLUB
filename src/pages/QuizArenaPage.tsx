@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import { QuizStandingsCard } from '../components/QuizStandingsCard';
-import { QUIZ_AVATARS, QUIZ_MODES, type QuizSet } from '../data/quizData';
+import { QUIZ_AVATARS, QUIZ_MODES } from '../data/quizData';
 import { Link, useLocation } from '../router/Router';
 import { clubDataService } from '../services/clubDataService';
 import {
@@ -10,6 +10,7 @@ import {
   getQuestionRemainingSeconds,
   quizService,
   type ChestRewardOption,
+  type PublicQuizSet,
   type QuizGameRoom,
 } from '../services/quizService';
 
@@ -23,9 +24,13 @@ export function QuizArenaPage() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
-  const [session, setSession] = useState<{ pin: string; playerId: string } | null>(null);
+  const [session, setSession] = useState<{
+    pin: string;
+    playerId: string;
+    playerSecret?: string;
+  } | null>(null);
   const [room, setRoom] = useState<QuizGameRoom | undefined>(undefined);
-  const [quizSet, setQuizSet] = useState<QuizSet | undefined>(undefined);
+  const [quizSet, setQuizSet] = useState<PublicQuizSet | undefined>(undefined);
   const [openGamePreview, setOpenGamePreview] = useState<QuizGameRoom | undefined>(undefined);
 
   // Per-question synchronized gameplay state
@@ -56,11 +61,11 @@ export function QuizArenaPage() {
     };
   }, []);
 
-  // Load quiz set when joining a room
+  // Load public quiz set (stripped of correctIndex) when joining a room
   useEffect(() => {
     if (!room?.setId) return;
     let active = true;
-    quizService.getQuizSetById(room.setId).then((set) => {
+    quizService.getPublicQuizSetById(room.setId).then((set) => {
       if (active) setQuizSet(set);
     });
     return () => {
@@ -143,7 +148,11 @@ export function QuizArenaPage() {
       return;
     }
     lastAdvanceAttemptRef.current = { key: '', at: 0 };
-    setSession({ pin: res.room.pin, playerId: res.player.id });
+    setSession({
+      pin: res.room.pin,
+      playerId: res.player.id,
+      playerSecret: res.playerSecret,
+    });
     setRoom(res.room);
     setAnsweredQuestionIdx(null);
     setPhase('question');
@@ -177,12 +186,12 @@ export function QuizArenaPage() {
     if (answeredQuestionIdx === currentQIndex) return;
 
     setSubmittingAnswer(true);
-    const isCorrect = chosenIdx === currentQ.correctIndex;
     const { room: updated, result } = await quizService.submitQuestionAnswer({
       pin: room.pin,
       playerId: me.id,
       questionIndex: currentQIndex,
-      isCorrect,
+      chosenIndex: chosenIdx,
+      playerSecret: session?.playerSecret,
     });
     setSubmittingAnswer(false);
 
@@ -191,12 +200,19 @@ export function QuizArenaPage() {
       return;
     }
 
+    if (!result.ok) {
+      setFeedbackBanner(result.message ?? 'Could not submit answer.');
+      setPhase('locked');
+      return;
+    }
+
     if (updated) setRoom(updated);
     setAnsweredQuestionIdx(currentQIndex);
-    setWasCorrect(isCorrect);
+    setWasCorrect(result.isCorrect);
 
-    if (!isCorrect) {
-      setFeedbackBanner(`Not quite — 0 pts. ${currentQ.explanation}`);
+    if (!result.isCorrect) {
+      const explainSuffix = result.explanation ? ` ${result.explanation}` : '';
+      setFeedbackBanner(`Not quite — 0 pts.${explainSuffix}`);
       setPhase('locked');
       return;
     }
@@ -207,9 +223,8 @@ export function QuizArenaPage() {
         : `#${result.correctOrder} fastest (${(result.elapsedMs / 1000).toFixed(1)}s)`;
 
     if (room.mode === 'classic') {
-      setFeedbackBanner(
-        `Correct! ${speedNote} · +${result.pointsAwarded} pts — ${currentQ.explanation}`
-      );
+      const explainSuffix = result.explanation ? ` — ${result.explanation}` : '';
+      setFeedbackBanner(`Correct! ${speedNote} · +${result.pointsAwarded} pts${explainSuffix}`);
       setPhase('locked');
     } else if (room.mode === 'gold-quest') {
       setFeedbackBanner(`Correct! ${speedNote} · +${result.pointsAwarded} speed bonus`);
@@ -470,7 +485,9 @@ export function QuizArenaPage() {
                         const { room: updated, summary } = await quizService.applyGoldChest(
                           room.pin,
                           me.id,
-                          c
+                          currentQIndex,
+                          c,
+                          session?.playerSecret
                         );
                         if (updated) setRoom(updated);
                         setFeedbackBanner(`${feedbackBanner} — ${summary}`);
@@ -498,7 +515,10 @@ export function QuizArenaPage() {
                       const { room: updated, result } = await quizService.applyCryptoAction(
                         room.pin,
                         me.id,
-                        'mine'
+                        currentQIndex,
+                        'mine',
+                        undefined,
+                        session?.playerSecret
                       );
                       if (updated) setRoom(updated);
                       setFeedbackBanner(`${feedbackBanner} — ${result.message}`);
@@ -517,7 +537,10 @@ export function QuizArenaPage() {
                       const { room: updated, result } = await quizService.applyCryptoAction(
                         room.pin,
                         me.id,
-                        'shield'
+                        currentQIndex,
+                        'shield',
+                        undefined,
+                        session?.playerSecret
                       );
                       if (updated) setRoom(updated);
                       setFeedbackBanner(`${feedbackBanner} — ${result.message}`);
@@ -536,8 +559,10 @@ export function QuizArenaPage() {
                       const { room: updated, result } = await quizService.applyCryptoAction(
                         room.pin,
                         me.id,
+                        currentQIndex,
                         'hack',
-                        topRival?.id
+                        topRival?.id,
+                        session?.playerSecret
                       );
                       if (updated) setRoom(updated);
                       setFeedbackBanner(`${feedbackBanner} — ${result.message}`);

@@ -71,10 +71,11 @@ create policy "Users view own profile or admin views all"
   using ((select auth.uid()) = id or private.is_admin());
 
 drop policy if exists "Users insert own profile" on public.profiles;
-create policy "Users insert own profile"
+drop policy if exists "Admins insert any profile" on public.profiles;
+create policy "Admins insert any profile"
   on public.profiles for insert
   to authenticated
-  with check ((select auth.uid()) = id or private.is_admin());
+  with check (private.is_admin());
 
 drop policy if exists "Admins update any profile" on public.profiles;
 create policy "Admins update any profile"
@@ -454,16 +455,11 @@ alter table public.sessions enable row level security;
 alter table public.attendance enable row level security;
 
 drop policy if exists "Approved users view sessions" on public.sessions;
-create policy "Approved users view sessions"
+drop policy if exists "Core or Admin view sessions" on public.sessions;
+create policy "Core or Admin view sessions"
   on public.sessions for select
   to authenticated
-  using (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.status = 'approved'
-    )
-    or private.is_admin()
-  );
+  using (private.is_core_or_admin());
 
 drop policy if exists "Core or Admin insert sessions" on public.sessions;
 create policy "Core or Admin insert sessions"
@@ -489,6 +485,32 @@ create policy "Members view own attendance or admin views all"
   on public.attendance for select
   to authenticated
   using (member_id = (select auth.uid()) or private.is_admin());
+
+create or replace function public.get_my_attendance()
+returns table (
+  id uuid,
+  session_id uuid,
+  session_title text,
+  checked_in_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    a.id,
+    a.session_id,
+    coalesce(s.title, 'Club Session') as session_title,
+    a.checked_in_at
+  from public.attendance a
+  left join public.sessions s on s.id = a.session_id
+  where a.member_id = (select auth.uid())
+  order by a.checked_in_at desc;
+$$;
+
+revoke all on function public.get_my_attendance() from public, anon;
+grant execute on function public.get_my_attendance() to authenticated;
 
 create or replace function public.check_in_with_qr(raw_token text)
 returns jsonb
@@ -690,8 +712,14 @@ create table if not exists public.quiz_answers (
   elapsed_ms int not null,
   answer_order int not null default 1,
   points_awarded int not null default 0,
+  bonus_claimed boolean not null default false,
   answered_at timestamptz not null default now(),
   unique(pin, player_id, question_index)
+);
+
+create table if not exists private.quiz_player_tokens (
+  player_id uuid primary key references public.quiz_players(id) on delete cascade,
+  secret uuid not null default gen_random_uuid()
 );
 
 create index if not exists idx_quiz_players_pin on public.quiz_players (pin);
@@ -704,41 +732,580 @@ alter table public.quiz_answers enable row level security;
 
 create policy "Anyone reads quiz_answers" on public.quiz_answers for select to anon, authenticated using (true);
 
-create policy "Anyone reads quiz_sets" on public.quiz_sets for select to anon, authenticated using (true);
+drop policy if exists "Anyone reads quiz_sets" on public.quiz_sets;
+drop policy if exists "Core or Admin reads raw quiz_sets" on public.quiz_sets;
+create policy "Core or Admin reads raw quiz_sets" on public.quiz_sets for select to authenticated using (private.is_core_or_admin());
 create policy "Core/Admin insert quiz_sets" on public.quiz_sets for insert to authenticated with check (private.is_core_or_admin());
 create policy "Core/Admin update quiz_sets" on public.quiz_sets for update to authenticated using (private.is_core_or_admin()) with check (private.is_core_or_admin());
 create policy "Core/Admin delete quiz_sets" on public.quiz_sets for delete to authenticated using (private.is_core_or_admin());
 
 create policy "Anyone reads quiz_games" on public.quiz_games for select to anon, authenticated using (true);
 create policy "Core/Admin insert quiz_games" on public.quiz_games for insert to authenticated with check (private.is_core_or_admin());
-create policy "Core/Admin or active game update quiz_games" on public.quiz_games for update to anon, authenticated
-  using (private.is_core_or_admin() or status in ('waiting', 'playing'))
-  with check (private.is_core_or_admin() or status in ('waiting', 'playing'));
+drop policy if exists "Core/Admin or active game update quiz_games" on public.quiz_games;
+create policy "Core/Admin update quiz_games" on public.quiz_games for update to authenticated
+  using (private.is_core_or_admin())
+  with check (private.is_core_or_admin());
 create policy "Core/Admin delete quiz_games" on public.quiz_games for delete to authenticated using (private.is_core_or_admin());
 
 create policy "Anyone reads quiz_players" on public.quiz_players for select to anon, authenticated using (true);
-create policy "Join active quiz lobby" on public.quiz_players for insert to anon, authenticated
-  with check (
-    length(trim(nickname)) > 0
-    and exists (
-      select 1 from public.quiz_games g
-      where g.pin = quiz_players.pin and g.status in ('waiting', 'playing')
-    )
-  );
-create policy "Update score during live quiz" on public.quiz_players for update to anon, authenticated
-  using (
-    exists (
-      select 1 from public.quiz_games g
-      where g.pin = quiz_players.pin and g.status = 'playing'
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.quiz_games g
-      where g.pin = quiz_players.pin and g.status = 'playing'
-    )
-  );
+drop policy if exists "Join active quiz lobby" on public.quiz_players;
+create policy "Core/Admin insert quiz_players" on public.quiz_players for insert to authenticated
+  with check (private.is_core_or_admin());
+drop policy if exists "Update score during live quiz" on public.quiz_players;
+create policy "Core/Admin update quiz_players" on public.quiz_players for update to authenticated
+  using (private.is_core_or_admin())
+  with check (private.is_core_or_admin());
 create policy "Core/Admin delete quiz_players" on public.quiz_players for delete to authenticated using (private.is_core_or_admin());
+
+create or replace function public.get_public_quiz_sets()
+returns table (
+  id uuid,
+  title text,
+  topic text,
+  description text,
+  questions jsonb
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    qs.id,
+    qs.title,
+    qs.topic,
+    qs.description,
+    coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'id', coalesce(q->>'id', ''),
+          'prompt', coalesce(q->>'prompt', ''),
+          'options', coalesce(q->'options', '[]'::jsonb),
+          'timeLimitSeconds', greatest(5, coalesce((q->>'timeLimitSeconds')::int, 20))
+        )
+      )
+      from jsonb_array_elements(qs.questions) as q
+    ), '[]'::jsonb) as questions
+  from public.quiz_sets qs
+  order by qs.created_at desc;
+$$;
+
+revoke all on function public.get_public_quiz_sets() from public;
+grant execute on function public.get_public_quiz_sets() to anon, authenticated;
+
+create or replace function public.join_quiz_game(
+  p_pin text,
+  p_nickname text,
+  p_avatar text,
+  p_player_secret uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, private
+as $$
+declare
+  v_pin text := trim(coalesce(p_pin, ''));
+  v_nick text := left(trim(coalesce(p_nickname, '')), 20);
+  v_avatar text := coalesce(nullif(trim(p_avatar), ''), '🤖');
+  v_uid uuid := (select auth.uid());
+  v_game public.quiz_games%rowtype;
+  v_existing public.quiz_players%rowtype;
+  v_existing_secret uuid;
+  v_new_id uuid;
+  v_new_secret uuid;
+  v_feed_msg text;
+begin
+  if v_pin = '' then
+    return jsonb_build_object('ok', false, 'message', 'Please enter a Game ID.');
+  end if;
+
+  if length(v_nick) = 0 then
+    return jsonb_build_object('ok', false, 'message', 'Please enter a nickname to join.');
+  end if;
+
+  select * into v_game from public.quiz_games where pin = v_pin;
+  if not found then
+    return jsonb_build_object('ok', false, 'message', format('No live quiz game found with Game ID "%s".', v_pin));
+  end if;
+
+  if v_game.status = 'finished' then
+    return jsonb_build_object('ok', false, 'message', format('Game #%s has already ended.', v_pin));
+  end if;
+
+  select * into v_existing
+  from public.quiz_players
+  where pin = v_pin and lower(nickname) = lower(v_nick)
+  limit 1;
+
+  if found then
+    select secret into v_existing_secret from private.quiz_player_tokens where player_id = v_existing.id;
+    if (v_existing.user_id is not null and v_existing.user_id = v_uid)
+       or (p_player_secret is not null and v_existing_secret = p_player_secret) then
+      return jsonb_build_object(
+        'ok', true,
+        'rejoined', true,
+        'message', format('Rejoined Game #%s as %s.', v_pin, v_existing.nickname),
+        'player_id', v_existing.id,
+        'player_secret', v_existing_secret
+      );
+    else
+      return jsonb_build_object(
+        'ok', false,
+        'message', format('Nickname "%s" is already taken in Game #%s. Please choose another nickname.', v_existing.nickname, v_pin)
+      );
+    end if;
+  end if;
+
+  insert into public.quiz_players (
+    pin, user_id, nickname, avatar, score, correct_count, answered_count, streak, shielded, is_bot
+  )
+  values (
+    v_pin, v_uid, v_nick, v_avatar, 0, 0, 0, 0, false, false
+  )
+  returning id into v_new_id;
+
+  insert into private.quiz_player_tokens (player_id)
+  values (v_new_id)
+  returning secret into v_new_secret;
+
+  v_feed_msg := format('%s %s joined the lobby', v_avatar, v_nick);
+  update public.quiz_games
+  set activity_feed = (
+    select coalesce(jsonb_agg(elem), '[]'::jsonb)
+    from (
+      select elem from jsonb_array_elements(to_jsonb(v_feed_msg) || coalesce(activity_feed, '[]'::jsonb)) with ordinality as t(elem, ord)
+      where ord <= 14
+    ) sub
+  )
+  where pin = v_pin;
+
+  return jsonb_build_object(
+    'ok', true,
+    'rejoined', false,
+    'message', format('Joined Game #%s!', v_pin),
+    'player_id', v_new_id,
+    'player_secret', v_new_secret
+  );
+end;
+$$;
+
+revoke all on function public.join_quiz_game(text, text, text, uuid) from public;
+grant execute on function public.join_quiz_game(text, text, text, uuid) to anon, authenticated;
+
+create or replace function public.submit_quiz_answer(
+  p_pin text,
+  p_player_id uuid,
+  p_question_index int,
+  p_chosen_index int,
+  p_player_secret uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, private
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_game public.quiz_games%rowtype;
+  v_player public.quiz_players%rowtype;
+  v_token_secret uuid;
+  v_existing public.quiz_answers%rowtype;
+  v_question jsonb;
+  v_correct_idx int;
+  v_explanation text;
+  v_is_correct boolean;
+  v_duration_sec int;
+  v_duration_ms int;
+  v_elapsed_ms int;
+  v_answer_order int;
+  v_correct_order int;
+  v_total_players int;
+  v_next_streak int;
+  v_time_ratio numeric;
+  v_speed_pts int;
+  v_order_pts int;
+  v_streak_bonus int;
+  v_points int := 0;
+  v_feed_msg text;
+begin
+  select * into v_game from public.quiz_games where pin = trim(p_pin);
+  if not found or v_game.status <> 'playing' then
+    return jsonb_build_object('ok', false, 'message', 'This quiz is not currently active.');
+  end if;
+
+  if v_game.current_question_index <> p_question_index then
+    return jsonb_build_object(
+      'ok', false,
+      'stale', true,
+      'message', 'Time expired for this question.'
+    );
+  end if;
+
+  select * into v_player from public.quiz_players where id = p_player_id and pin = v_game.pin;
+  if not found then
+    return jsonb_build_object('ok', false, 'message', 'Player not found in this room.');
+  end if;
+
+  if v_player.is_bot then
+    if not private.is_core_or_admin() then
+      return jsonb_build_object('ok', false, 'message', 'Only the quiz host can submit bot answers.');
+    end if;
+  else
+    select secret into v_token_secret from private.quiz_player_tokens where player_id = v_player.id;
+    if not (
+      (p_player_secret is not null and v_token_secret = p_player_secret)
+      or (v_player.user_id is not null and v_player.user_id = v_uid)
+    ) then
+      return jsonb_build_object('ok', false, 'message', 'Unauthorised player session.');
+    end if;
+  end if;
+
+  select (qs.questions->p_question_index) into v_question
+  from public.quiz_sets qs
+  where qs.id = v_game.set_id;
+
+  if v_question is null then
+    return jsonb_build_object('ok', false, 'message', 'Question not found in quiz set.');
+  end if;
+
+  v_correct_idx := coalesce((v_question->>'correctIndex')::int, 0);
+  v_explanation := coalesce(v_question->>'explanation', '');
+
+  select * into v_existing
+  from public.quiz_answers
+  where pin = v_game.pin and player_id = p_player_id and question_index = p_question_index;
+
+  if v_existing.id is not null then
+    return jsonb_build_object(
+      'ok', true,
+      'already_answered', true,
+      'is_correct', v_existing.is_correct,
+      'correct_index', v_correct_idx,
+      'explanation', v_explanation,
+      'points_awarded', v_existing.points_awarded,
+      'answer_order', v_existing.answer_order,
+      'elapsed_ms', v_existing.elapsed_ms
+    );
+  end if;
+
+  v_is_correct := (p_chosen_index = v_correct_idx);
+
+  v_duration_sec := greatest(5, coalesce((v_game.question_durations->>p_question_index)::int, 20));
+  v_duration_ms := v_duration_sec * 1000;
+  v_elapsed_ms := greatest(
+    0,
+    least(
+      v_duration_ms,
+      floor(extract(epoch from (now() - coalesce(v_game.question_started_at, v_game.started_at, now()))) * 1000)::int
+    )
+  );
+
+  select count(*)::int + 1 into v_answer_order
+  from public.quiz_answers
+  where pin = v_game.pin and question_index = p_question_index;
+
+  select greatest(count(*)::int, 1) into v_total_players
+  from public.quiz_players
+  where pin = v_game.pin;
+
+  if v_is_correct then
+    select count(*)::int + 1 into v_correct_order
+    from public.quiz_answers
+    where pin = v_game.pin and question_index = p_question_index and is_correct = true;
+
+    v_next_streak := v_player.streak + 1;
+    v_time_ratio := greatest(0::numeric, least(1::numeric, (v_duration_ms - v_elapsed_ms)::numeric / v_duration_ms::numeric));
+    v_speed_pts := floor(500 * v_time_ratio)::int;
+    v_order_pts := floor(
+      500 * (1::numeric - (least(v_correct_order, v_total_players) - 1)::numeric / v_total_players::numeric)
+    )::int;
+    v_streak_bonus := case
+      when v_game.mode = 'classic' and v_next_streak >= 2 then least((v_next_streak - 1) * 50, 150)
+      else 0
+    end;
+    v_points := 200 + v_speed_pts + v_order_pts + v_streak_bonus;
+  else
+    v_correct_order := 0;
+    v_next_streak := 0;
+    v_points := 0;
+  end if;
+
+  insert into public.quiz_answers (
+    pin, player_id, question_index, is_correct, elapsed_ms, answer_order, points_awarded
+  )
+  values (
+    v_game.pin, p_player_id, p_question_index, v_is_correct, v_elapsed_ms, v_answer_order, v_points
+  );
+
+  update public.quiz_players
+  set answered_count = answered_count + 1,
+      correct_count = correct_count + case when v_is_correct then 1 else 0 end,
+      streak = v_next_streak,
+      score = score + v_points
+  where id = p_player_id;
+
+  if v_is_correct and v_correct_order = 1 then
+    v_feed_msg := format('⚡ %s %s answered Q%s fastest (+%s)', v_player.avatar, v_player.nickname, p_question_index + 1, v_points);
+    update public.quiz_games
+    set activity_feed = (to_jsonb(v_feed_msg) || coalesce(activity_feed, '[]'::jsonb))
+    where pin = v_game.pin;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'is_correct', v_is_correct,
+    'correct_index', v_correct_idx,
+    'explanation', v_explanation,
+    'points_awarded', v_points,
+    'answer_order', v_answer_order,
+    'correct_order', v_correct_order,
+    'elapsed_ms', v_elapsed_ms
+  );
+end;
+$$;
+
+revoke all on function public.submit_quiz_answer(text, uuid, int, int, uuid) from public;
+grant execute on function public.submit_quiz_answer(text, uuid, int, int, uuid) to anon, authenticated;
+
+create or replace function public.apply_quiz_bonus(
+  p_pin text,
+  p_player_id uuid,
+  p_question_index int,
+  p_action text,
+  p_amount int default null,
+  p_target_player_id uuid default null,
+  p_player_secret uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, private
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_game public.quiz_games%rowtype;
+  v_player public.quiz_players%rowtype;
+  v_target public.quiz_players%rowtype;
+  v_answer public.quiz_answers%rowtype;
+  v_token_secret uuid;
+  v_amt int;
+  v_delta int := 0;
+  v_summary text := '';
+  v_feed_msg text := '';
+begin
+  select * into v_game from public.quiz_games where pin = trim(p_pin);
+  if not found or v_game.status <> 'playing' then
+    return jsonb_build_object('ok', false, 'summary', 'Game is not active.', 'delta', 0);
+  end if;
+
+  select * into v_player from public.quiz_players where id = p_player_id and pin = v_game.pin for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'summary', 'Player not found.', 'delta', 0);
+  end if;
+
+  select secret into v_token_secret from private.quiz_player_tokens where player_id = v_player.id;
+  if not (
+    (p_player_secret is not null and v_token_secret = p_player_secret)
+    or (v_player.user_id is not null and v_player.user_id = v_uid)
+  ) then
+    return jsonb_build_object('ok', false, 'summary', 'Unauthorised player session.', 'delta', 0);
+  end if;
+
+  select * into v_answer
+  from public.quiz_answers
+  where pin = v_game.pin
+    and player_id = p_player_id
+    and question_index = p_question_index
+    and is_correct = true
+    and bonus_claimed = false
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'summary', 'Bonus already claimed or answer was incorrect.', 'delta', 0);
+  end if;
+
+  update public.quiz_answers set bonus_claimed = true where id = v_answer.id;
+
+  if v_game.mode = 'gold-quest' then
+    if p_action = 'gain' then
+      v_amt := case when p_amount in (120, 150, 180, 250) then p_amount else 150 end;
+      update public.quiz_players set score = score + v_amt where id = v_player.id;
+      v_delta := v_amt;
+      v_summary := format('Found +%s gold!', v_amt);
+      v_feed_msg := format('%s %s found +%s gold', v_player.avatar, v_player.nickname, v_amt);
+    elsif p_action = 'double' then
+      v_delta := greatest(200, v_player.score * 2) - v_player.score;
+      update public.quiz_players set score = greatest(200, score * 2) where id = v_player.id;
+      v_summary := 'Your gold stash doubled!';
+      v_feed_msg := format('%s %s doubled their gold!', v_player.avatar, v_player.nickname);
+    elsif p_action = 'steal' then
+      select * into v_target
+      from public.quiz_players
+      where pin = v_game.pin and id <> v_player.id and score > 0
+      order by score desc
+      limit 1
+      for update;
+
+      if found then
+        v_amt := greatest(50, round(v_target.score * 0.25)::int);
+        update public.quiz_players set score = score + v_amt where id = v_player.id;
+        update public.quiz_players set score = greatest(0, score - v_amt) where id = v_target.id;
+        v_delta := v_amt;
+        v_summary := format('Stole %s gold from %s!', v_amt, v_target.nickname);
+        v_feed_msg := format('%s %s stole %s gold from %s', v_player.avatar, v_player.nickname, v_amt, v_target.nickname);
+      else
+        update public.quiz_players set score = score + 150 where id = v_player.id;
+        v_delta := 150;
+        v_summary := 'No rival gold to steal — found +150 gold instead!';
+        v_feed_msg := format('%s %s found +150 gold', v_player.avatar, v_player.nickname);
+      end if;
+    elsif p_action = 'swap' then
+      select * into v_target
+      from public.quiz_players
+      where pin = v_game.pin and id <> v_player.id
+      order by score desc
+      limit 1
+      for update;
+
+      if found then
+        update public.quiz_players set score = v_target.score where id = v_player.id;
+        update public.quiz_players set score = v_player.score where id = v_target.id;
+        v_delta := v_target.score - v_player.score;
+        v_summary := format('Swapped gold totals with %s!', v_target.nickname);
+        v_feed_msg := format('%s %s swapped gold with %s!', v_player.avatar, v_player.nickname, v_target.nickname);
+      else
+        v_summary := 'No rival to swap with right now.';
+      end if;
+    else
+      v_summary := 'Empty chest — keep answering!';
+      v_feed_msg := format('%s %s opened an empty chest', v_player.avatar, v_player.nickname);
+    end if;
+
+  elsif v_game.mode = 'crypto-hack' then
+    if p_action = 'mine' then
+      v_delta := 180;
+      update public.quiz_players set score = score + 180 where id = v_player.id;
+      v_summary := 'Mined +180 FET-Coin!';
+      v_feed_msg := format('%s %s mined +180 FET-Coin', v_player.avatar, v_player.nickname);
+    elsif p_action = 'shield' then
+      v_delta := 90;
+      update public.quiz_players set score = score + 90, shielded = true where id = v_player.id;
+      v_summary := 'Firewall Shield activated (+90 FET-Coin bonus)!';
+      v_feed_msg := format('%s %s upgraded their Firewall', v_player.avatar, v_player.nickname);
+    elsif p_action = 'hack' then
+      if p_target_player_id is not null then
+        select * into v_target
+        from public.quiz_players
+        where id = p_target_player_id and pin = v_game.pin and id <> v_player.id
+        for update;
+      end if;
+
+      if v_target.id is null or v_target.score <= 0 then
+        select * into v_target
+        from public.quiz_players
+        where pin = v_game.pin and id <> v_player.id and score > 0
+        order by score desc
+        limit 1
+        for update;
+      end if;
+
+      if v_target.id is null or v_target.score <= 0 then
+        v_delta := 140;
+        update public.quiz_players set score = score + 140 where id = v_player.id;
+        v_summary := 'No targets with coins yet — mined +140 FET-Coin instead!';
+      elsif v_target.shielded then
+        v_delta := 60;
+        update public.quiz_players set shielded = false where id = v_target.id;
+        update public.quiz_players set score = score + 60 where id = v_player.id;
+        v_summary := format('%s''s Firewall blocked the full hack! Consolation +60 FET-Coin.', v_target.nickname);
+        v_feed_msg := format('%s''s Firewall blocked %s''s hack', v_target.nickname, v_player.nickname);
+      else
+        v_delta := greatest(60, round(v_target.score * 0.3)::int);
+        update public.quiz_players set score = score + v_delta where id = v_player.id;
+        update public.quiz_players set score = greatest(0, score - v_delta) where id = v_target.id;
+        v_summary := format('Hacked %s for +%s FET-Coin!', v_target.nickname, v_delta);
+        v_feed_msg := format('%s %s hacked %s (+%s)', v_player.avatar, v_player.nickname, v_target.nickname, v_delta);
+      end if;
+    end if;
+  end if;
+
+  if v_feed_msg <> '' then
+    update public.quiz_games
+    set activity_feed = (
+      select coalesce(jsonb_agg(elem), '[]'::jsonb)
+      from (
+        select elem from jsonb_array_elements(to_jsonb(v_feed_msg) || coalesce(activity_feed, '[]'::jsonb)) with ordinality as t(elem, ord)
+        where ord <= 14
+      ) sub
+    )
+    where pin = v_game.pin;
+  end if;
+
+  return jsonb_build_object('ok', true, 'summary', v_summary, 'delta', v_delta);
+end;
+$$;
+
+revoke all on function public.apply_quiz_bonus(text, uuid, int, text, int, uuid, uuid) from public;
+grant execute on function public.apply_quiz_bonus(text, uuid, int, text, int, uuid, uuid) to anon, authenticated;
+
+create or replace function public.tick_quiz_bots(p_pin text)
+returns void
+language plpgsql
+security definer
+set search_path = public, private
+as $$
+declare
+  v_game public.quiz_games%rowtype;
+  v_bot public.quiz_players%rowtype;
+  v_question jsonb;
+  v_correct_idx int;
+  v_chosen_idx int;
+begin
+  if not private.is_core_or_admin() then
+    return;
+  end if;
+
+  select * into v_game from public.quiz_games where pin = trim(p_pin);
+  if not found or v_game.status <> 'playing' then
+    return;
+  end if;
+
+  if now() < coalesce(v_game.question_started_at, v_game.started_at, now()) + interval '2 seconds' then
+    return;
+  end if;
+
+  select p.* into v_bot
+  from public.quiz_players p
+  where p.pin = v_game.pin
+    and p.is_bot = true
+    and not exists (
+      select 1 from public.quiz_answers a
+      where a.pin = v_game.pin and a.player_id = p.id and a.question_index = v_game.current_question_index
+    )
+  order by random()
+  limit 1;
+
+  if not found then
+    return;
+  end if;
+
+  select (qs.questions->v_game.current_question_index) into v_question
+  from public.quiz_sets qs where qs.id = v_game.set_id;
+
+  v_correct_idx := coalesce((v_question->>'correctIndex')::int, 0);
+  if random() > 0.25 then
+    v_chosen_idx := v_correct_idx;
+  else
+    v_chosen_idx := (v_correct_idx + 1) % 4;
+  end if;
+
+  perform public.submit_quiz_answer(v_game.pin, v_bot.id, v_game.current_question_index, v_chosen_idx, null);
+end;
+$$;
+
+revoke all on function public.tick_quiz_bots(text) from public, anon;
+grant execute on function public.tick_quiz_bots(text) to authenticated;
 
 do $$
 begin

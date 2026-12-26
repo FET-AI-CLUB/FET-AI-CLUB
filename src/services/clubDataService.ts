@@ -883,25 +883,18 @@ export const clubDataService = {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return [];
 
-    const { data, error } = await supabase
-      .from('attendance')
-      .select('id, session_id, member_id, checked_in_at, sessions(title)')
-      .eq('member_id', userData.user.id)
-      .order('checked_in_at', { ascending: false });
+    const { data, error } = await supabase.rpc('get_my_attendance');
 
     if (error || !data) return [];
-    return (data as Array<Record<string, unknown>>).map((r) => {
-      const sess = r.sessions as { title?: string } | null;
-      return {
-        id: String(r.id),
-        sessionId: String(r.session_id),
-        sessionTitle: sess?.title ?? 'Club Session',
-        memberId: String(r.member_id),
-        memberEmail: userData.user?.email ?? '',
-        memberName: '',
-        checkedInAt: String(r.checked_in_at),
-      };
-    });
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      sessionId: String(r.session_id),
+      sessionTitle: String(r.session_title ?? 'Club Session'),
+      memberId: userData.user?.id ?? '',
+      memberEmail: userData.user?.email ?? '',
+      memberName: '',
+      checkedInAt: String(r.checked_in_at),
+    }));
   },
 
   async getSessionAttendanceForAdmin(sessionId: string): Promise<AttendanceRecord[]> {
