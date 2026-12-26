@@ -30,9 +30,8 @@ export function Footer() {
             </div>
 
             <p className="footer__brand-desc">
-              A student-led community under <strong>{CLUB_INFO.association}</strong> focused
-              primarily on <strong>Machine Learning</strong> — turning mathematical foundations into
-              reproducible models, student research, and real engineering tools in Buea.
+              Turning statistical models, neural architectures, and campus curiosity into
+              reproducible code, student research, and real engineering tools in Buea.
             </p>
 
             <div className="footer__cta-row">
@@ -44,8 +43,7 @@ export function Footer() {
               </Link>
             </div>
 
-            <div className="footer__seals-block" aria-label="Affiliated university and student bodies">
-              <span className="footer__seals-label">Affiliated With</span>
+            <div className="footer__seals-block" aria-label="University of Buea, FET and FETSA">
               <div className="footer__seals-row">
                 {INSTITUTION_SEALS.map((seal) => (
                   <div key={seal.id} className="footer__seal-card" title={seal.name}>
@@ -62,7 +60,7 @@ export function Footer() {
           {/* 3 Clean Navigation Columns */}
           <div className="footer__links">
             <div>
-              <div className="footer__title">Machine Learning &amp; Labs</div>
+              <div className="footer__title">Curriculum &amp; Labs</div>
               <ul className="footer__items">
                 <li className="footer__item">
                   <Link className="footer__link-item" to="/our-initiatives/tutorials/">
@@ -168,10 +166,9 @@ export function Footer() {
 
         <div className="footer__bottom footer__bottom--bar">
           <div className="footer__copyright">
-            Copyright © {new Date().getFullYear()} {CLUB_INFO.fullName} · University of Buea (FET · FETSA)
+            Copyright © {new Date().getFullYear()} {CLUB_INFO.fullName} · University of Buea
           </div>
           <div className="footer__bottom-meta">
-            <span className="footer__focus-pill">Primary Focus: Machine Learning</span>
             <button
               type="button"
               className="footer__top-btn"

@@ -85,7 +85,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="campus-strip" aria-label="University of Buea, FET and FETSA affiliations">
+        <div className="campus-strip" aria-label="University of Buea, FET and FETSA">
           {INSTITUTION_SEALS.map((seal) => (
             <span key={seal.id} className="campus-strip__item" title={seal.name}>
               <span className="campus-strip__logo">
@@ -94,7 +94,6 @@ export function HomePage() {
               <span>{seal.abbr}</span>
             </span>
           ))}
-          <span className="campus-strip__ml-tag">Focus: Machine Learning</span>
         </div>
       </header>
 

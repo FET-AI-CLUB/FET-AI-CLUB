@@ -289,7 +289,7 @@ function answerFromKnowledge(query: string, snapshot: ClubSnapshot, currentPath:
   if (/(principle|value|ethic|rule|mission|about|what is|who are|fetsa|buea|faculty|focus|machine learning)/.test(q)) {
     const rules = CLUB_PRINCIPLES.map((p) => `• ${p}`).join('\n');
     return {
-      text: `**${CLUB_INFO.fullName}** (${CLUB_INFO.school} · ${CLUB_INFO.faculty} · under **${CLUB_INFO.association}**)\n**Primary Focus:** ${CLUB_INFO.primaryFocus}\n*${CLUB_INFO.tagline}*\n\n**Our Core Principles:**\n${rules}`,
+      text: `**${CLUB_INFO.fullName}** (${CLUB_INFO.school} · ${CLUB_INFO.faculty} · ${CLUB_INFO.association})\n*${CLUB_INFO.tagline}*\n\nOur workshops and research tracks center on Machine Learning — from statistical foundations and regression to neural networks and applied engineering systems.\n\n**Our Core Principles:**\n${rules}`,
       links: [
         { label: 'About Us', to: '/about-us/' },
         { label: 'ML Tutorials', to: '/our-initiatives/tutorials/' },

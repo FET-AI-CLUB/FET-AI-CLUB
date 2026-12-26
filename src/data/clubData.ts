@@ -147,14 +147,14 @@ export const CLUB_INFO = {
   association: 'FET Students Association (FETSA)',
   primaryFocus: 'Machine Learning & Applied AI',
   tagline:
-    'Machine Learning & Applied AI at the Faculty of Engineering & Technology, University of Buea. Learn, research and build with us.',
+    'Where curious minds at FET engineer intelligent systems — from mathematical foundations to open-source impact.',
   email: 'fetaiclub1@gmail.com',
   githubUrl: 'https://github.com/FET-AI-CLUB',
   linkedinUrl: 'https://www.linkedin.com/company/145418704/',
   quote: {
     text: '“Artificial intelligence is the new electricity — and student engineers are wiring the grid.”',
     author: 'FET Artificial Intelligence Club',
-    role: 'Faculty of Engineering & Technology (FET · FETSA) · University of Buea',
+    role: 'Faculty of Engineering & Technology · University of Buea',
   },
 };
 
