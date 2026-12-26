@@ -127,21 +127,40 @@ serve(async (req) => {
       ],
     };
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: systemInstruction,
-          contents,
-          generationConfig: {
-            temperature: 0.4,
-            maxOutputTokens: 450,
-          },
-        }),
+    const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'];
+    let geminiRes: Response | null = null;
+    let lastErrText = '';
+
+    for (const model of models) {
+      geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: systemInstruction,
+            contents,
+            generationConfig: {
+              temperature: 0.4,
+              maxOutputTokens: 450,
+            },
+          }),
+        }
+      );
+
+      if (geminiRes.ok) break;
+      lastErrText = await geminiRes.text();
+      if (geminiRes.status !== 404 && geminiRes.status !== 429) {
+        return new Response(JSON.stringify({ error: 'Upstream AI error', detail: lastErrText.slice(0, 300) }), {
+          status: 502,
+          headers,
+        });
       }
-    );
+    }
+
+    if (!geminiRes) {
+      return new Response(JSON.stringify({ error: 'Upstream AI unavailable' }), { status: 502, headers });
+    }
 
     if (geminiRes.status === 429) {
       return new Response(
@@ -151,8 +170,7 @@ serve(async (req) => {
     }
 
     if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      return new Response(JSON.stringify({ error: 'Upstream AI error', detail: errText.slice(0, 300) }), {
+      return new Response(JSON.stringify({ error: 'Upstream AI error', detail: lastErrText.slice(0, 300) }), {
         status: 502,
         headers,
       });
