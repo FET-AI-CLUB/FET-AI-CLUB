@@ -8,6 +8,7 @@ import type { CoreTeamMember } from '../data/clubData';
 import { Link } from '../router/Router';
 import {
   clubDataService,
+  type AttendanceDriveExportResult,
   type AttendanceRecord,
   type ClubMember,
   type ClubSession,
@@ -70,6 +71,9 @@ export function AdminPage() {
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [copiedCheckinUrl, setCopiedCheckinUrl] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [closingOrExportingSession, setClosingOrExportingSession] = useState(false);
+  const [attendanceExportNotice, setAttendanceExportNotice] =
+    useState<AttendanceDriveExportResult | null>(null);
 
   const backendReady = clubDataService.isBackendConnected();
 
@@ -1010,15 +1014,60 @@ export function AdminPage() {
                         <button
                           type="button"
                           className="society-button society-button--secondary"
+                          disabled={closingOrExportingSession}
                           onClick={async () => {
+                            const wasOpen = activeSession.active;
+                            setClosingOrExportingSession(true);
+                            setAttendanceExportNotice(null);
                             await clubDataService.toggleSessionActive(
                               activeSession.id,
-                              activeSession.active
+                              wasOpen
                             );
+                            if (wasOpen) {
+                              const freshAttendees =
+                                await clubDataService.getSessionAttendanceForAdmin(
+                                  activeSession.id
+                                );
+                              setActiveSessionAttendees(freshAttendees);
+                              const exportRes =
+                                await clubDataService.exportSessionAttendanceToDrive(
+                                  { ...activeSession, active: false },
+                                  freshAttendees
+                                );
+                              setAttendanceExportNotice(exportRes);
+                            }
+                            setClosingOrExportingSession(false);
                             await refreshAll();
                           }}
                         >
-                          {activeSession.active ? 'Close Check-in' : 'Reopen Check-in'}
+                          {closingOrExportingSession
+                            ? 'Closing & Exporting...'
+                            : activeSession.active
+                              ? 'Close Check-in & Save Excel to Drive'
+                              : 'Reopen Check-in'}
+                        </button>
+                        <button
+                          type="button"
+                          className="completion-btn"
+                          disabled={closingOrExportingSession}
+                          onClick={async () => {
+                            setClosingOrExportingSession(true);
+                            const freshAttendees =
+                              await clubDataService.getSessionAttendanceForAdmin(
+                                activeSession.id
+                              );
+                            setActiveSessionAttendees(freshAttendees);
+                            const exportRes =
+                              await clubDataService.exportSessionAttendanceToDrive(
+                                activeSession,
+                                freshAttendees,
+                                { alsoDownloadLocally: true }
+                              );
+                            setAttendanceExportNotice(exportRes);
+                            setClosingOrExportingSession(false);
+                          }}
+                        >
+                          Export Excel (.xlsx) &amp; Save to Drive
                         </button>
                         <button
                           type="button"
@@ -1040,6 +1089,34 @@ export function AdminPage() {
                           Test scan in Member Portal <ArrowRightIcon />
                         </Link>
                       </div>
+
+                      {attendanceExportNotice && (
+                        <div
+                          className={`portal-alert ${
+                            attendanceExportNotice.ok
+                              ? 'portal-alert--success'
+                              : 'portal-alert--error'
+                          }`}
+                          role="status"
+                          style={{ marginTop: 14 }}
+                        >
+                          <p style={{ margin: 0 }}>{attendanceExportNotice.message}</p>
+                          <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+                            <a
+                              href={
+                                attendanceExportNotice.fileUrl || attendanceExportNotice.folderUrl
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: 'var(--soc-accent)', fontWeight: 600 }}
+                            >
+                              {attendanceExportNotice.uploadedToDrive
+                                ? 'Open saved Excel file in Google Drive →'
+                                : 'Open Session Attendance 2026-2027 Drive Folder →'}
+                            </a>
+                          </p>
+                        </div>
+                      )}
 
                       <div
                         style={{

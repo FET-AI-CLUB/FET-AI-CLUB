@@ -74,7 +74,21 @@ export interface AttendanceRecord {
   memberId: string;
   memberEmail: string;
   memberName: string;
+  memberWhatsapp?: string;
+  memberDepartment?: string;
+  memberYear?: string;
+  memberTrack?: string;
   checkedInAt: string;
+}
+
+export interface AttendanceDriveExportResult {
+  ok: boolean;
+  uploadedToDrive: boolean;
+  downloadedLocally: boolean;
+  filename: string;
+  fileUrl?: string;
+  folderUrl: string;
+  message: string;
 }
 
 export interface CheckInResult {
@@ -901,13 +915,22 @@ export const clubDataService = {
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('attendance')
-      .select('id, session_id, member_id, checked_in_at, profiles(full_name, email)')
+      .select(
+        'id, session_id, member_id, checked_in_at, profiles(full_name, email, whatsapp_number, department, year_of_study, track_interest)'
+      )
       .eq('session_id', sessionId)
       .order('checked_in_at', { ascending: false });
 
     if (error || !data) return [];
     return (data as Array<Record<string, unknown>>).map((r) => {
-      const prof = r.profiles as { full_name?: string; email?: string } | null;
+      const prof = r.profiles as {
+        full_name?: string;
+        email?: string;
+        whatsapp_number?: string;
+        department?: string;
+        year_of_study?: string;
+        track_interest?: string;
+      } | null;
       return {
         id: String(r.id),
         sessionId: String(r.session_id),
@@ -915,9 +938,133 @@ export const clubDataService = {
         memberId: String(r.member_id),
         memberEmail: prof?.email ?? '',
         memberName: prof?.full_name ?? 'Member',
+        memberWhatsapp: prof?.whatsapp_number ?? '',
+        memberDepartment: prof?.department ?? '',
+        memberYear: prof?.year_of_study ?? '',
+        memberTrack: prof?.track_interest ?? '',
         checkedInAt: String(r.checked_in_at),
       };
     });
+  },
+
+  async exportSessionAttendanceToDrive(
+    session: ClubSession,
+    attendees: AttendanceRecord[],
+    options?: { alsoDownloadLocally?: boolean }
+  ): Promise<AttendanceDriveExportResult> {
+    const DRIVE_FOLDER_ID = '1SicJs4uOgwVPpmBg1AlAKgqtIz6uLFYy';
+    const folderUrl = `https://drive.google.com/drive/folders/${DRIVE_FOLDER_ID}`;
+    const { buildSessionAttendanceExcel, triggerExcelDownload } = await import(
+      '../utils/attendanceExcel'
+    );
+    const excel = buildSessionAttendanceExcel(session, attendees);
+    let downloadedLocally = false;
+
+    if (options?.alsoDownloadLocally) {
+      triggerExcelDownload(excel.filename, excel.bytes);
+      downloadedLocally = true;
+    }
+
+    const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+    const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+    const exportEndpoint =
+      (import.meta.env.VITE_DRIVE_EXPORT_URL as string | undefined)?.trim() ||
+      (supabaseUrl ? `${supabaseUrl.replace(/\/$/, '')}/functions/v1/export-attendance-drive` : '');
+
+    if (!supabase || !exportEndpoint || !anonKey) {
+      if (!downloadedLocally) {
+        triggerExcelDownload(excel.filename, excel.bytes);
+        downloadedLocally = true;
+      }
+      return {
+        ok: true,
+        uploadedToDrive: false,
+        downloadedLocally,
+        filename: excel.filename,
+        folderUrl,
+        message: `Exported "${excel.filename}" (${attendees.length} present) to your computer. Upload it to the Session Attendance 2026-2027 Drive folder.`,
+      };
+    }
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData.session?.access_token;
+    if (!accessToken) {
+      if (!downloadedLocally) {
+        triggerExcelDownload(excel.filename, excel.bytes);
+        downloadedLocally = true;
+      }
+      return {
+        ok: false,
+        uploadedToDrive: false,
+        downloadedLocally,
+        filename: excel.filename,
+        folderUrl,
+        message: `Session expired for Drive upload; downloaded "${excel.filename}" locally instead.`,
+      };
+    }
+
+    try {
+      const res = await fetch(exportEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: anonKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          filename: excel.filename,
+          mimeType: excel.mimeType,
+          base64: excel.base64,
+          folderId: DRIVE_FOLDER_ID,
+        }),
+      });
+
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        fileUrl?: string;
+        message?: string;
+      };
+
+      if (res.ok && body.ok) {
+        return {
+          ok: true,
+          uploadedToDrive: true,
+          downloadedLocally,
+          filename: excel.filename,
+          fileUrl: body.fileUrl || folderUrl,
+          folderUrl,
+          message: `Session closed & "${excel.filename}" (${attendees.length} participants) saved to Google Drive!`,
+        };
+      }
+
+      if (!downloadedLocally) {
+        triggerExcelDownload(excel.filename, excel.bytes);
+        downloadedLocally = true;
+      }
+      return {
+        ok: true,
+        uploadedToDrive: false,
+        downloadedLocally,
+        filename: excel.filename,
+        folderUrl,
+        message: `${
+          body.message || 'Google Drive connector is not finished yet'
+        } — downloaded "${excel.filename}" (${attendees.length} participants) locally as backup.`,
+      };
+    } catch {
+      if (!downloadedLocally) {
+        triggerExcelDownload(excel.filename, excel.bytes);
+        downloadedLocally = true;
+      }
+      return {
+        ok: true,
+        uploadedToDrive: false,
+        downloadedLocally,
+        filename: excel.filename,
+        folderUrl,
+        message: `Could not reach Google Drive uploader — downloaded "${excel.filename}" (${attendees.length} participants) locally as backup.`,
+      };
+    }
   },
 
   async checkInWithQrCode(rawCodeOrUrl: string): Promise<CheckInResult> {
