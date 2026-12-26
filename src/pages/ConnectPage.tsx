@@ -8,6 +8,7 @@ import { clubDataService } from '../services/clubDataService';
 export function ConnectPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [department, setDepartment] = useState('Computer Engineering');
   const [yearOfStudy, setYearOfStudy] = useState('Year 2');
   const [trackInterest, setTrackInterest] = useState('Tutorials & Workshops');
@@ -18,6 +19,7 @@ export function ConnectPage() {
     name: string;
     email: string;
     department: string;
+    emailSent: boolean;
   } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -40,15 +42,16 @@ export function ConnectPage() {
     const trimmedName = fullName.trim();
     const trimmedEmail = email.trim().toLowerCase();
 
-    if (trimmedName.length < 2 || !trimmedEmail) {
-      setErrorMsg('Please enter your full name and email address.');
+    if (trimmedName.length < 2 || !trimmedEmail || password.length < 6) {
+      setErrorMsg('Please enter your full name, email, and a password of at least 6 characters.');
       return;
     }
 
     setSubmitting(true);
-    const res = await clubDataService.submitMembershipRequest({
+    const res = await clubDataService.signUpMember({
       fullName: trimmedName,
       email: trimmedEmail,
+      password,
       department,
       yearOfStudy,
       trackInterest,
@@ -66,10 +69,12 @@ export function ConnectPage() {
       name: trimmedName,
       email: trimmedEmail,
       department,
+      emailSent: res.emailSent,
     });
     setShowModal(true);
     setFullName('');
     setEmail('');
+    setPassword('');
     setGoals('');
   };
 
@@ -80,9 +85,9 @@ export function ConnectPage() {
         <div className="society-hero__copy">
           <h1>Join &amp; Connect</h1>
           <p>
-            Request membership in the FET Artificial Intelligence Club. Once an administrator confirms
-            your request, you will receive an email to set your password and enter your Member
-            Portal.
+            Apply to join the FET Artificial Intelligence Club. Fill in your profile and choose your
+            password — once an administrator validates your request, you will receive a confirmation
+            email unlocking your Member Portal, QR attendance, and live quizzes.
           </p>
         </div>
       </header>
@@ -118,12 +123,12 @@ export function ConnectPage() {
               <div className="society-archive-status" style={{ marginBottom: 28 }}>
                 <strong>
                   Request sent for {submittedInfo.name}
-                  <span>Awaiting Admin Confirmation</span>
+                  <span>Being Processed by Admin</span>
                 </strong>
                 <p>
-                  {statusNotice} You are not yet signed into the system — once approved, an email
-                  will be sent to <strong>{submittedInfo.email}</strong> so you can set your
-                  password.
+                  {statusNotice} You are not yet in the system — once an administrator validates
+                  your request, another email will be sent to{' '}
+                  <strong>{submittedInfo.email}</strong> confirming your access.
                 </p>
                 <div className="society-actions" style={{ marginTop: 14 }}>
                   <Link className="society-button" to="/">
@@ -155,6 +160,19 @@ export function ConnectPage() {
                   placeholder="you@fet.edu"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="student-password">Password (minimum 6 characters)</label>
+                <input
+                  id="student-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Choose a password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
 
@@ -221,7 +239,7 @@ export function ConnectPage() {
               )}
 
               <button type="submit" className="society-button" disabled={submitting}>
-                {submitting ? 'Sending request...' : 'Send membership request'} <ArrowRightIcon />
+                {submitting ? 'Submitting request...' : 'Submit registration'} <ArrowRightIcon />
               </button>
             </form>
           </div>
@@ -235,24 +253,27 @@ export function ConnectPage() {
             </p>
 
             <div className="portal-card" style={{ marginTop: 22 }}>
-              <h3>From request to active member</h3>
+              <h3>From application to active member</h3>
               <ul className="badge-tier-list">
                 <li>
-                  <strong>1. Request</strong>
-                  <span>Submit your details — no password is created until you are approved.</span>
-                </li>
-                <li>
-                  <strong>2. Confirmation</strong>
+                  <strong>1. Register</strong>
                   <span>
-                    An administrator reviews your request and accepts you as a{' '}
-                    <strong>Member</strong> or <strong>Core Team</strong> facilitator.
+                    Fill in your details and password — an email is sent confirming your request is
+                    being processed.
                   </span>
                 </li>
                 <li>
-                  <strong>3. Email &amp; Password</strong>
+                  <strong>2. Validation</strong>
                   <span>
-                    You receive an email with a link to set your password and enter the Member
-                    Portal.
+                    An administrator validates your application and assigns your{' '}
+                    <strong>Member</strong> or <strong>Core Team</strong> role.
+                  </span>
+                </li>
+                <li>
+                  <strong>3. Confirmed</strong>
+                  <span>
+                    You receive a confirmation email and can sign in to scan session QR codes, earn
+                    badges, and compete in live quizzes.
                   </span>
                 </li>
               </ul>
@@ -312,16 +333,16 @@ export function ConnectPage() {
               </button>
             </div>
 
-            <h2 id="reg-modal-title">Request sent to administrator</h2>
+            <h2 id="reg-modal-title">Request sent for confirmation</h2>
 
             <p style={{ marginTop: 12 }}>
-              Your membership request has been sent to the FET AI Club administrator for
-              confirmation. You are not yet in the system.
+              Your membership request has been sent and is currently being processed by a club
+              administrator. An email has also been sent to <strong>{submittedInfo.email}</strong>.
             </p>
             <p style={{ marginTop: 10, fontSize: 14 }}>
-              Once your request is accepted, an email will be sent to{' '}
-              <strong>{submittedInfo.email}</strong> with a link to set your password and activate
-              your Member Portal.
+              You are not yet into the system. Once an administrator confirms your request, another
+              email will be sent telling you that your membership is confirmed so you can sign in to
+              your Member Portal, check in via QR codes, and join live quizzes.
             </p>
 
             <div className="portal-modal__details">

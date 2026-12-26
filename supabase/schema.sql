@@ -127,6 +127,103 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.handle_new_user();
 
+create or replace function public.admin_approve_member(
+  p_member_id uuid,
+  p_role text default 'member',
+  p_core_title text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_profile public.profiles%rowtype;
+  v_role text := lower(trim(coalesce(p_role, 'member')));
+  v_title text;
+begin
+  if not private.is_admin() then
+    return jsonb_build_object('ok', false, 'message', 'Administrator privileges required.');
+  end if;
+
+  if v_role not in ('member', 'core') then
+    return jsonb_build_object('ok', false, 'message', 'Invalid role specified.');
+  end if;
+
+  select * into v_profile from public.profiles where id = p_member_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'message', 'Member profile not found.');
+  end if;
+
+  if v_profile.role = 'admin' then
+    v_role := 'admin';
+    v_title := v_profile.core_title;
+  elsif v_role = 'core' then
+    v_title := coalesce(nullif(trim(p_core_title), ''), 'Core Team Facilitator');
+  else
+    v_title := null;
+  end if;
+
+  update public.profiles
+  set status = 'approved',
+      role = v_role,
+      core_title = v_title,
+      approved_at = coalesce(approved_at, now())
+  where id = p_member_id;
+
+  update auth.users
+  set email_confirmed_at = coalesce(email_confirmed_at, now())
+  where id = p_member_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', v_profile.id,
+    'email', v_profile.email,
+    'full_name', v_profile.full_name,
+    'role', v_role
+  );
+end;
+$$;
+
+revoke all on function public.admin_approve_member(uuid, text, text) from public, anon;
+grant execute on function public.admin_approve_member(uuid, text, text) to authenticated;
+
+create or replace function public.admin_remove_member(p_member_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_profile public.profiles%rowtype;
+begin
+  if not private.is_admin() then
+    return jsonb_build_object('ok', false, 'message', 'Administrator privileges required.');
+  end if;
+
+  if p_member_id = (select auth.uid()) then
+    return jsonb_build_object('ok', false, 'message', 'Cannot remove your own active administrator account.');
+  end if;
+
+  select * into v_profile from public.profiles where id = p_member_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'message', 'Member profile not found.');
+  end if;
+
+  if v_profile.role = 'admin' then
+    return jsonb_build_object('ok', false, 'message', 'Administrator accounts cannot be removed here.');
+  end if;
+
+  delete from public.membership_requests where lower(email) = lower(v_profile.email);
+  delete from auth.users where id = p_member_id;
+
+  return jsonb_build_object('ok', true, 'message', format('Removed %s.', v_profile.full_name));
+end;
+$$;
+
+revoke all on function public.admin_remove_member(uuid) from public, anon;
+grant execute on function public.admin_remove_member(uuid) to authenticated;
+
 -- -----------------------------------------------------------------------------
 -- 1B. MEMBERSHIP REQUESTS (Pending applications BEFORE auth account exists)
 -- -----------------------------------------------------------------------------

@@ -394,11 +394,11 @@ export function AdminPage() {
 
                 {totalPendingCount > 0 && (
                   <div className="portal-card" style={{ marginBottom: 32 }}>
-                    <h3>Pending Membership Requests ({totalPendingCount})</h3>
+                    <h3>Pending Registration Approvals ({totalPendingCount})</h3>
                     <p style={{ fontSize: 13, marginTop: 6 }}>
-                      Accepting a request approves the student as <strong>Member</strong> or{' '}
-                      <strong>Core Team</strong> and sends them an email to set their password in
-                      the Member Portal.
+                      Validating an applicant approves them as <strong>Member</strong> or{' '}
+                      <strong>Core Team</strong> and sends them a confirmation email so they can
+                      sign in to the Member Portal, scan QR codes, and join live quizzes.
                     </p>
                     <ul className="material-list" style={{ marginTop: 14, marginBottom: 0 }}>
                       {pendingRequests.map((req) => (
@@ -531,41 +531,39 @@ export function AdminPage() {
                             <button
                               type="button"
                               className="society-button"
+                              disabled={approvingId === m.id}
                               style={{ minHeight: 38, padding: '8px 14px' }}
                               onClick={async () => {
-                                await clubDataService.updateMemberStatus(
+                                setApprovingId(m.id);
+                                const res = await clubDataService.approveMemberProfile(
                                   m.id,
-                                  'approved',
                                   'member'
                                 );
-                                const emailRes = await clubDataService.sendPasswordSetupEmail(m.email);
-                                setApprovalNotice(
-                                  `${m.fullName} approved as Member. ${emailRes.message}`
-                                );
+                                setApprovalNotice(res.message);
+                                setApprovingId(null);
                                 await refreshAll();
                               }}
                             >
-                              Approve as Member
+                              {approvingId === m.id ? 'Approving...' : 'Approve as Member'}
                             </button>
                             <button
                               type="button"
                               className="society-button society-button--secondary"
+                              disabled={approvingId === m.id}
                               style={{
                                 minHeight: 38,
                                 padding: '8px 14px',
                                 borderColor: 'var(--soc-accent)',
                               }}
                               onClick={async () => {
-                                await clubDataService.updateMemberStatus(
+                                setApprovingId(m.id);
+                                const res = await clubDataService.approveMemberProfile(
                                   m.id,
-                                  'approved',
                                   'core',
                                   pendingCoreTitles[m.id] || 'Core Team Facilitator'
                                 );
-                                const emailRes = await clubDataService.sendPasswordSetupEmail(m.email);
-                                setApprovalNotice(
-                                  `${m.fullName} approved as Core Team. ${emailRes.message}`
-                                );
+                                setApprovalNotice(res.message);
+                                setApprovingId(null);
                                 await refreshAll();
                               }}
                             >
@@ -574,8 +572,10 @@ export function AdminPage() {
                             <button
                               type="button"
                               className="completion-btn"
+                              disabled={approvingId === m.id}
                               onClick={async () => {
                                 await clubDataService.updateMemberStatus(m.id, 'declined');
+                                setApprovalNotice(`Declined registration for ${m.fullName}.`);
                                 await refreshAll();
                               }}
                             >
@@ -663,8 +663,16 @@ export function AdminPage() {
                                 <button
                                   type="button"
                                   className="completion-btn"
+                                  disabled={approvingId === m.id}
                                   onClick={async () => {
-                                    await clubDataService.updateMemberStatus(m.id, 'approved');
+                                    setApprovingId(m.id);
+                                    const res = await clubDataService.approveMemberProfile(
+                                      m.id,
+                                      m.role === 'core' ? 'core' : 'member',
+                                      m.coreTitle
+                                    );
+                                    setApprovalNotice(res.message);
+                                    setApprovingId(null);
                                     await refreshAll();
                                   }}
                                 >
@@ -694,11 +702,14 @@ export function AdminPage() {
                                   type="button"
                                   className="completion-btn"
                                   onClick={async () => {
-                                    const res = await clubDataService.sendPasswordSetupEmail(m.email);
+                                    const res =
+                                      await clubDataService.sendApprovalConfirmationEmail(
+                                        m.email
+                                      );
                                     setApprovalNotice(res.message);
                                   }}
                                 >
-                                  Send Password Link
+                                  Send Confirmation Email
                                 </button>
                               )}
                               {m.role !== 'admin' && (

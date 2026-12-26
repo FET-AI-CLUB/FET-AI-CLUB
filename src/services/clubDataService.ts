@@ -152,6 +152,11 @@ function generateSecureTempPassword(): string {
   return Array.from(bytes, (b) => chars[b % chars.length]).join('');
 }
 
+function getPortalUrl(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return `${window.location.origin}/portal/`;
+}
+
 function getPortalSetPasswordUrl(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   return `${window.location.origin}/portal/?mode=set-password`;
@@ -162,9 +167,10 @@ function formatAuthError(error: { message: string; status?: number }): string {
   if (
     error.status === 429 ||
     lower.includes('rate limit') ||
-    lower.includes('over_email_send_rate_limit')
+    lower.includes('over_email_send_rate_limit') ||
+    lower.includes('for security purposes, you can only request this after')
   ) {
-    return 'Registration email limit reached for this hour. Please wait a few minutes and try again, or ask an administrator to create your account directly.';
+    return 'Email cooldown is active for this address right now. Please wait about 60 seconds before sending another email.';
   }
   return error.message;
 }
@@ -184,6 +190,77 @@ export const clubDataService = {
 
   getArchiveBySlug(yearSlug: string): ArchiveYear | undefined {
     return ARCHIVE_YEARS.find((y) => y.slug === yearSlug);
+  },
+
+  // ---------- Member Sign-Up Request (With Chosen Password) ----------
+  async signUpMember(payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    department: string;
+    yearOfStudy: string;
+    trackInterest: string;
+    goals: string;
+  }): Promise<{ ok: boolean; message: string; emailSent: boolean }> {
+    const eph = createEphemeralAuthClient();
+    if (!eph) {
+      return {
+        ok: false,
+        emailSent: false,
+        message: 'Registration services are temporarily unavailable.',
+      };
+    }
+
+    const cleanName = payload.fullName.trim();
+    const cleanEmail = payload.email.trim().toLowerCase();
+    if (cleanName.length < 2) {
+      return { ok: false, emailSent: false, message: 'Please enter your full name.' };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, emailSent: false, message: 'Please enter a valid email address.' };
+    }
+    if (payload.password.length < 6) {
+      return {
+        ok: false,
+        emailSent: false,
+        message: 'Please choose a password of at least 6 characters.',
+      };
+    }
+
+    const redirectTo = getPortalUrl();
+    const { data, error } = await eph.auth.signUp({
+      email: cleanEmail,
+      password: payload.password,
+      options: {
+        ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
+        data: {
+          full_name: cleanName,
+          department: payload.department,
+          year_of_study: payload.yearOfStudy,
+          track_interest: payload.trackInterest,
+          goals: payload.goals.trim(),
+        },
+      },
+    });
+
+    if (error) {
+      return { ok: false, emailSent: false, message: formatAuthError(error) };
+    }
+
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return {
+        ok: false,
+        emailSent: false,
+        message:
+          'An account with this email already exists. If your request is awaiting admin approval, please wait for confirmation; otherwise sign in on your Member Portal.',
+      };
+    }
+
+    return {
+      ok: true,
+      emailSent: !data.session,
+      message: `Your membership request has been sent and is currently being processed by an administrator. An email has also been sent to ${cleanEmail}.`,
+    };
   },
 
   // ---------- Membership Request (Before Auth Account Exists) ----------
@@ -245,14 +322,41 @@ export const clubDataService = {
     clearPendingPasswordRecovery();
   },
 
+  async sendApprovalConfirmationEmail(email: string): Promise<{ ok: boolean; message: string }> {
+    const eph = createEphemeralAuthClient();
+    if (!eph) {
+      return { ok: false, message: 'Email service is temporarily unavailable.' };
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    const redirectTo = getPortalUrl();
+
+    const { error } = await eph.auth.signInWithOtp({
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: false,
+        ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
+      },
+    });
+
+    if (error) {
+      return { ok: false, message: formatAuthError(error) };
+    }
+
+    return {
+      ok: true,
+      message: `Confirmation email sent to ${cleanEmail} (links straight to Member Portal).`,
+    };
+  },
+
   async sendPasswordSetupEmail(email: string): Promise<{ ok: boolean; message: string }> {
-    if (!supabase) {
+    const eph = createEphemeralAuthClient();
+    if (!eph) {
       return { ok: false, message: 'Email service is temporarily unavailable.' };
     }
     const cleanEmail = email.trim().toLowerCase();
     const redirectTo = getPortalSetPasswordUrl();
 
-    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+    const { error } = await eph.auth.resetPasswordForEmail(cleanEmail, {
       ...(redirectTo ? { redirectTo } : {}),
     });
 
@@ -262,7 +366,7 @@ export const clubDataService = {
 
     return {
       ok: true,
-      message: `Password setup link sent to ${cleanEmail}. It directs to the Member Portal.`,
+      message: `Password reset link sent to ${cleanEmail}. It directs to the Member Portal.`,
     };
   },
 
@@ -555,6 +659,51 @@ export const clubDataService = {
     return counts;
   },
 
+  async approveMemberProfile(
+    memberId: string,
+    role: 'member' | 'core',
+    coreTitle?: string
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!supabase) return { ok: false, message: 'Admin services are unavailable.' };
+
+    const { data, error } = await supabase.rpc('admin_approve_member', {
+      p_member_id: memberId,
+      p_role: role,
+      p_core_title: role === 'core' ? coreTitle?.trim() || 'Core Team Facilitator' : null,
+    });
+
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+
+    const res = data as {
+      ok?: boolean;
+      message?: string;
+      email?: string;
+      full_name?: string;
+      role?: string;
+    };
+
+    if (!res?.ok || !res.email) {
+      return { ok: false, message: res?.message ?? 'Could not approve member.' };
+    }
+
+    const emailRes = await this.sendApprovalConfirmationEmail(res.email);
+    const roleLabel = res.role === 'core' ? 'Core Team' : 'Member';
+
+    if (!emailRes.ok) {
+      return {
+        ok: true,
+        message: `${res.full_name} approved as ${roleLabel}! They can now sign in to the Member Portal with their chosen password. (${emailRes.message})`,
+      };
+    }
+
+    return {
+      ok: true,
+      message: `${res.full_name} approved as ${roleLabel}! A confirmation email has been sent to ${res.email} and they now have full ${roleLabel} access.`,
+    };
+  },
+
   async adminCreateAccount(payload: {
     fullName: string;
     email: string;
@@ -591,24 +740,22 @@ export const clubDataService = {
       };
     }
 
-    // Update profile immediately as approved with chosen role using Admin session
-    const { error: upErr } = await supabase
-      .from('profiles')
-      .update({
-        status: 'approved',
-        role: payload.role,
-        core_title:
-          payload.role === 'core'
-            ? payload.coreTitle?.trim() || 'Core Team Facilitator'
-            : null,
-        approved_at: new Date().toISOString(),
-      })
-      .eq('id', data.user.id);
+    // Confirm email + approve profile immediately with chosen role using Admin RPC
+    const { data: rpcData, error: upErr } = await supabase.rpc('admin_approve_member', {
+      p_member_id: data.user.id,
+      p_role: payload.role,
+      p_core_title:
+        payload.role === 'core'
+          ? payload.coreTitle?.trim() || 'Core Team Facilitator'
+          : null,
+    });
 
-    if (upErr) {
+    if (upErr || !(rpcData as { ok?: boolean } | null)?.ok) {
       return {
         ok: false,
-        message: `Auth user created, but updating profile failed: ${upErr.message}`,
+        message: `Auth user created, but approving profile failed: ${
+          upErr?.message ?? (rpcData as { message?: string } | null)?.message ?? 'Unknown error'
+        }`,
       };
     }
 
@@ -652,7 +799,7 @@ export const clubDataService = {
 
   async removeMemberProfile(memberId: string): Promise<void> {
     if (!supabase) return;
-    await supabase.from('profiles').delete().eq('id', memberId);
+    await supabase.rpc('admin_remove_member', { p_member_id: memberId });
   },
 
   // ---------- Sessions & QR Attendance ----------

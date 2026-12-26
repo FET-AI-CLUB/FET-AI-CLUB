@@ -180,7 +180,7 @@ export function MemberPortalPage() {
     setResetFeedback(res.message);
   };
 
-  const showSetPasswordForm = Boolean(member && (recoveryMode || urlSetPasswordMode));
+  const showSetPasswordForm = Boolean(member && recoveryMode);
 
   const count = attendance.length;
   const badge = clubDataService.getBadgeMeta(count);
@@ -270,7 +270,7 @@ export function MemberPortalPage() {
               </form>
 
               <p style={{ marginTop: 22, fontSize: 14 }}>
-                Need to set or reset your password?{' '}
+                Forgot your password?{' '}
                 <button
                   type="button"
                   onClick={() => setShowResetBox((v) => !v)}
@@ -284,7 +284,7 @@ export function MemberPortalPage() {
                     cursor: 'pointer',
                   }}
                 >
-                  Send a password setup link
+                  Send a password reset link
                 </button>
               </p>
 
@@ -294,13 +294,13 @@ export function MemberPortalPage() {
                   style={{ marginTop: 14 }}
                   onSubmit={(e) => void handleRequestReset(e)}
                 >
-                  <h3 style={{ fontSize: 18 }}>Send Password Setup / Reset Email</h3>
+                  <h3 style={{ fontSize: 18 }}>Reset Member Portal Password</h3>
                   <p style={{ fontSize: 13, marginTop: 6, marginBottom: 12 }}>
-                    Enter your approved club email to receive a direct link to set your Member
-                    Portal password.
+                    Enter your registered club email to receive a password reset link for your
+                    Member Portal.
                   </p>
                   <div className="form-field">
-                    <label htmlFor="reset-email">Approved email</label>
+                    <label htmlFor="reset-email">Registered email</label>
                     <input
                       id="reset-email"
                       type="email"
@@ -320,7 +320,7 @@ export function MemberPortalPage() {
                     className="society-button society-button--secondary"
                     disabled={sendingReset}
                   >
-                    {sendingReset ? 'Sending...' : 'Email Setup Link'} <ArrowRightIcon />
+                    {sendingReset ? 'Sending...' : 'Send Reset Link'} <ArrowRightIcon />
                   </button>
                 </form>
               )}
@@ -331,7 +331,7 @@ export function MemberPortalPage() {
                   to="/connect/"
                   style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
                 >
-                  Submit a membership request first
+                  Apply to join the club first
                 </Link>
                 .
               </p>
