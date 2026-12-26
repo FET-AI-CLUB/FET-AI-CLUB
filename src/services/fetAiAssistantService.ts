@@ -342,9 +342,16 @@ export const fetAiAssistantService = {
           text: m.text,
         }));
 
+        const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+        const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (anonKey) {
+          reqHeaders.apikey = anonKey;
+          reqHeaders.Authorization = `Bearer ${anonKey}`;
+        }
+
         const res = await fetch(proxyUrl, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: reqHeaders,
           body: JSON.stringify({
             message,
             history: recentHistory,
