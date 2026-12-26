@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FetAiBotWidget } from './components/FetAiBotWidget';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { AboutPage } from './pages/AboutPage';
@@ -97,6 +98,7 @@ function AppRoutes() {
         {renderPage()}
       </div>
       <Footer />
+      <FetAiBotWidget />
     </div>
   );
 }
