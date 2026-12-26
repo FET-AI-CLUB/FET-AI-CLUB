@@ -652,6 +652,10 @@ create table if not exists public.quiz_games (
   set_title text not null,
   mode text not null check (mode in ('classic', 'gold-quest', 'crypto-hack')),
   duration_seconds int not null default 180,
+  current_question_index int not null default 0,
+  question_started_at timestamptz,
+  question_count int not null default 0,
+  question_durations jsonb not null default '[]'::jsonb,
   status text not null default 'waiting' check (status in ('waiting', 'playing', 'finished')),
   host_id uuid references auth.users(id),
   host_name text not null default 'FET Host',
@@ -677,11 +681,28 @@ create table if not exists public.quiz_players (
   unique(pin, nickname)
 );
 
+create table if not exists public.quiz_answers (
+  id uuid primary key default gen_random_uuid(),
+  pin text not null references public.quiz_games(pin) on delete cascade,
+  player_id uuid not null references public.quiz_players(id) on delete cascade,
+  question_index int not null,
+  is_correct boolean not null,
+  elapsed_ms int not null,
+  answer_order int not null default 1,
+  points_awarded int not null default 0,
+  answered_at timestamptz not null default now(),
+  unique(pin, player_id, question_index)
+);
+
 create index if not exists idx_quiz_players_pin on public.quiz_players (pin);
+create index if not exists idx_quiz_answers_pin_q on public.quiz_answers (pin, question_index);
 
 alter table public.quiz_sets enable row level security;
 alter table public.quiz_games enable row level security;
 alter table public.quiz_players enable row level security;
+alter table public.quiz_answers enable row level security;
+
+create policy "Anyone reads quiz_answers" on public.quiz_answers for select to anon, authenticated using (true);
 
 create policy "Anyone reads quiz_sets" on public.quiz_sets for select to anon, authenticated using (true);
 create policy "Core/Admin insert quiz_sets" on public.quiz_sets for insert to authenticated with check (private.is_core_or_admin());
@@ -728,5 +749,11 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.quiz_players;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.quiz_answers;
 exception when duplicate_object then null;
 end $$;

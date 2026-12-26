@@ -1,26 +1,27 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { QUIZ_MODES, type QuizGameMode, type QuizQuestion, type QuizSet } from '../data/quizData';
-import { quizService, type QuizGameRoom } from '../services/quizService';
+import {
+  getQuestionDurationSeconds,
+  getQuestionRemainingSeconds,
+  quizService,
+  type QuizGameRoom,
+} from '../services/quizService';
 import { ArrowRightIcon } from './Icons';
 import { QrCodeSvg } from './QrCodeSvg';
-
-function getRemainingSeconds(room: QuizGameRoom): number {
-  if (room.status !== 'playing' || !room.startedAt) return room.durationSeconds;
-  const elapsed = Math.floor((Date.now() - new Date(room.startedAt).getTime()) / 1000);
-  return Math.max(0, room.durationSeconds - elapsed);
-}
 
 export function AdminQuizTab() {
   const [sets, setSets] = useState<QuizSet[]>([]);
   const [selectedSetId, setSelectedSetId] = useState<string>('');
-  const [selectedMode, setSelectedMode] = useState<QuizGameMode>('gold-quest');
-  const [durationSec, setDurationSec] = useState<number>(180);
+  const [selectedMode, setSelectedMode] = useState<QuizGameMode>('classic');
   const [includeBots, setIncludeBots] = useState<boolean>(true);
   const [hostError, setHostError] = useState<string | null>(null);
 
   const [activeRoom, setActiveRoom] = useState<QuizGameRoom | undefined>(undefined);
-  const [secondsLeft, setSecondsLeft] = useState<number>(180);
+  const [activeSet, setActiveSet] = useState<QuizSet | undefined>(undefined);
+  const [questionSecondsLeft, setQuestionSecondsLeft] = useState<number>(20);
+  const [answeredOnCurrentQ, setAnsweredOnCurrentQ] = useState<number>(0);
   const [copiedPin, setCopiedPin] = useState(false);
+  const advancingRef = useRef<string>('');
 
   // Create custom quiz set drawer
   const [creatingSet, setCreatingSet] = useState(false);
@@ -32,6 +33,7 @@ export function AdminQuizTab() {
   const [opt2, setOpt2] = useState('');
   const [opt3, setOpt3] = useState('');
   const [correctIdx, setCorrectIdx] = useState<0 | 1 | 2 | 3>(0);
+  const [qSeconds, setQSeconds] = useState<number>(20);
   const [draftQuestions, setDraftQuestions] = useState<Omit<QuizQuestion, 'id'>[]>([]);
 
   useEffect(() => {
@@ -49,55 +51,113 @@ export function AdminQuizTab() {
     };
   }, []);
 
+  // Keep selected activeSet loaded when hosting
+  useEffect(() => {
+    if (!activeRoom?.setId) {
+      setActiveSet(undefined);
+      return;
+    }
+    let active = true;
+    quizService.getQuizSetById(activeRoom.setId).then((s) => {
+      if (active) setActiveSet(s);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeRoom?.setId]);
+
   // Subscribe to Supabase Realtime updates for the active hosted room
   useEffect(() => {
     if (!activeRoom?.pin) return;
     const unsub = quizService.subscribeToGame(activeRoom.pin, async () => {
       const updated = await quizService.getGameByPin(activeRoom.pin);
-      if (updated) setActiveRoom(updated);
+      if (updated) {
+        setActiveRoom(updated);
+        const cnt = await quizService.getQuestionAnswerCount(
+          updated.pin,
+          updated.currentQuestionIndex
+        );
+        setAnsweredOnCurrentQ(cnt);
+      }
     });
     return unsub;
   }, [activeRoom?.pin]);
 
-  // Countdown + optional bot ticks while playing
+  // Per-question countdown + auto-advance to next question (or finish after last question)
   useEffect(() => {
     if (!activeRoom || activeRoom.status !== 'playing') return;
 
-    setSecondsLeft(getRemainingSeconds(activeRoom));
+    const qIdx = activeRoom.currentQuestionIndex;
+    const qObj = activeSet?.questions[qIdx];
+    setQuestionSecondsLeft(getQuestionRemainingSeconds(activeRoom, qObj));
+
     const timer = window.setInterval(async () => {
-      const latest = await quizService.getGameByPin(activeRoom.pin);
-      if (!latest || latest.status !== 'playing') return;
-      const rem = getRemainingSeconds(latest);
-      setSecondsLeft(rem);
+      const rem = getQuestionRemainingSeconds(activeRoom, qObj);
+      setQuestionSecondsLeft(rem);
+
+      const cnt = await quizService.getQuestionAnswerCount(activeRoom.pin, qIdx);
+      setAnsweredOnCurrentQ(cnt);
+
       if (rem <= 0) {
-        const ended = await quizService.finishGame(latest.pin);
-        if (ended) setActiveRoom(ended);
+        const lockKey = `${activeRoom.pin}:${qIdx}`;
+        if (advancingRef.current === lockKey) return;
+        advancingRef.current = lockKey;
+
+        const res = await quizService.advanceQuestion(activeRoom.pin, qIdx, false);
+        if (res.room) setActiveRoom(res.room);
       } else {
-        await quizService.tickBots(latest.pin);
+        await quizService.tickBots(activeRoom.pin);
       }
-    }, 2500);
+    }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [activeRoom?.pin, activeRoom?.status]);
+  }, [
+    activeRoom?.pin,
+    activeRoom?.status,
+    activeRoom?.currentQuestionIndex,
+    activeRoom?.questionStartedAt,
+    activeSet,
+  ]);
+
+  const selectedSet = sets.find((s) => s.id === selectedSetId);
+  const selectedTotalSeconds = selectedSet
+    ? selectedSet.questions.reduce((sum, q) => sum + (q.timeLimitSeconds || 20), 0)
+    : 0;
+
+  const handleUpdateSelectedSetQuestionTime = async (qIdx: number, seconds: number) => {
+    if (!selectedSet) return;
+    const clamped = Math.max(5, Math.min(180, Math.round(seconds) || 20));
+    const nextQuestions = selectedSet.questions.map((q, idx) =>
+      idx === qIdx ? { ...q, timeLimitSeconds: clamped } : q
+    );
+    setSets((prev) =>
+      prev.map((s) => (s.id === selectedSet.id ? { ...s, questions: nextQuestions } : s))
+    );
+    await quizService.updateQuizSetQuestions(selectedSet.id, nextQuestions);
+  };
 
   const handleHostGame = async () => {
+    if (!selectedSet) return;
     setHostError(null);
     const res = await quizService.hostGame({
-      setId: selectedSetId,
+      setId: selectedSet.id,
       mode: selectedMode,
-      durationSeconds: durationSec,
+      questionDurations: selectedSet.questions.map((q) => Math.max(5, q.timeLimitSeconds || 20)),
       includeBots,
     });
     if (!res.ok || !res.room) {
       setHostError(res.error ?? 'Could not create live quiz game.');
       return;
     }
+    advancingRef.current = '';
+    setAnsweredOnCurrentQ(0);
     setActiveRoom(res.room);
-    setSecondsLeft(res.room.durationSeconds);
+    setQuestionSecondsLeft(getQuestionDurationSeconds(res.room, selectedSet.questions[0]));
   };
 
   const handleAddDraftQuestion = () => {
     if (!qPrompt.trim() || !opt0.trim() || !opt1.trim() || !opt2.trim() || !opt3.trim()) return;
+    const clampedSec = Math.max(5, Math.min(180, Math.round(qSeconds) || 20));
     setDraftQuestions((prev) => [
       ...prev,
       {
@@ -105,6 +165,7 @@ export function AdminQuizTab() {
         options: [opt0.trim(), opt1.trim(), opt2.trim(), opt3.trim()],
         correctIndex: correctIdx,
         explanation: 'Added by FET AI Club Host.',
+        timeLimitSeconds: clampedSec,
       },
     ]);
     setQPrompt('');
@@ -121,7 +182,7 @@ export function AdminQuizTab() {
     const res = await quizService.createQuizSet({
       title: newSetTitle,
       topic: newSetTopic,
-      description: `Custom quiz with ${draftQuestions.length} questions.`,
+      description: `Custom quiz with ${draftQuestions.length} timed questions.`,
       questions: draftQuestions,
     });
     if (!res.ok || !res.set) {
@@ -142,6 +203,10 @@ export function AdminQuizTab() {
   const sortedPlayers = activeRoom
     ? [...activeRoom.players].sort((a, b) => b.score - a.score)
     : [];
+  const totalQ = activeRoom
+    ? Math.max(activeRoom.questionCount, activeRoom.questionDurations.length, activeSet?.questions.length ?? 0, 1)
+    : 1;
+  const activeQuestionObj = activeRoom ? activeSet?.questions[activeRoom.currentQuestionIndex] : undefined;
 
   return (
     <div style={{ marginTop: 32 }}>
@@ -174,13 +239,14 @@ export function AdminQuizTab() {
               </button>
             </div>
             <p style={{ fontSize: 14, marginBottom: 22 }}>
-              Pick a question set and a Blooket-style quiz mode, then launch a live Game ID synced
-              in real time across every member’s phone or laptop.
+              Set an exact time limit in seconds for each question. Every question ends automatically
+              when its timer hits zero, faster responders earn more points, and the match finishes
+              after the final question.
             </p>
 
             {creatingSet ? (
               <form className="portal-card" onSubmit={(e) => void handleSaveCustomSet(e)}>
-                <h3 style={{ marginBottom: 14 }}>New Quiz Set</h3>
+                <h3 style={{ marginBottom: 14 }}>New Timed Quiz Set</h3>
                 <div className="form-field">
                   <label htmlFor="qs-title">Quiz title</label>
                   <input
@@ -246,30 +312,82 @@ export function AdminQuizTab() {
                       onChange={(e) => setOpt3(e.target.value)}
                     />
                   </div>
-                  <div className="form-field" style={{ marginTop: 12 }}>
-                    <label htmlFor="q-correct">Correct option</label>
-                    <select
-                      id="q-correct"
-                      value={correctIdx}
-                      onChange={(e) => setCorrectIdx(Number(e.target.value) as 0 | 1 | 2 | 3)}
-                    >
-                      <option value={0}>Option 1</option>
-                      <option value={1}>Option 2</option>
-                      <option value={2}>Option 3</option>
-                      <option value={3}>Option 4</option>
-                    </select>
+
+                  <div className="quiz-draft-options" style={{ marginTop: 12 }}>
+                    <div className="form-field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="q-correct">Correct option</label>
+                      <select
+                        id="q-correct"
+                        value={correctIdx}
+                        onChange={(e) => setCorrectIdx(Number(e.target.value) as 0 | 1 | 2 | 3)}
+                      >
+                        <option value={0}>Option 1</option>
+                        <option value={1}>Option 2</option>
+                        <option value={2}>Option 3</option>
+                        <option value={3}>Option 4</option>
+                      </select>
+                    </div>
+                    <div className="form-field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="q-seconds">Time for this question (seconds)</label>
+                      <input
+                        id="q-seconds"
+                        type="number"
+                        min={5}
+                        max={180}
+                        value={qSeconds}
+                        onChange={(e) => setQSeconds(Number(e.target.value))}
+                      />
+                    </div>
                   </div>
+
+                  <div className="tutorial-filter-pills" style={{ marginTop: 10, marginBottom: 14 }}>
+                    {[10, 15, 20, 30, 45, 60].map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        className={`filter-pill${qSeconds === sec ? ' filter-pill--active' : ''}`}
+                        onClick={() => setQSeconds(sec)}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
+
                   <button
                     type="button"
                     className="society-button society-button--secondary"
                     onClick={handleAddDraftQuestion}
                   >
-                    + Add Question to Set
+                    + Add Question ({Math.max(5, Math.min(180, Math.round(qSeconds) || 20))}s)
                   </button>
                 </div>
 
                 {draftQuestions.length > 0 && (
-                  <div style={{ marginTop: 20 }}>
+                  <div style={{ marginTop: 18, borderTop: '1px solid var(--soc-line)', paddingTop: 14 }}>
+                    <h4>Drafted Questions</h4>
+                    <ul className="material-list" style={{ marginTop: 8, marginBottom: 14 }}>
+                      {draftQuestions.map((dq, i) => (
+                        <li key={i} className="admin-member-row" style={{ padding: '10px 0' }}>
+                          <div>
+                            <strong style={{ color: 'var(--soc-accent)' }}>
+                              Q{i + 1}: {dq.prompt}
+                            </strong>
+                            <span className="material-metadata">
+                              {dq.timeLimitSeconds}s · Correct: Option {dq.correctIndex + 1}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="completion-btn"
+                            onClick={() =>
+                              setDraftQuestions((prev) => prev.filter((_, idx) => idx !== i))
+                            }
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                     <button type="submit" className="society-button">
                       Save Quiz Set ({draftQuestions.length} Qs) <ArrowRightIcon />
                     </button>
@@ -277,48 +395,100 @@ export function AdminQuizTab() {
                 )}
               </form>
             ) : (
-              <ul className="material-list" style={{ marginTop: 0 }}>
-                {sets.map((s) => {
-                  const selected = s.id === selectedSetId;
-                  return (
-                    <li key={s.id} style={{ padding: '14px 0' }}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedSetId(s.id)}
-                        style={{
-                          width: '100%',
-                          textAlign: 'left',
-                          background: selected ? 'var(--soc-surface)' : 'transparent',
-                          border: selected
-                            ? '1px solid var(--soc-accent)'
-                            : '1px solid transparent',
-                          padding: '14px 16px',
-                          cursor: 'pointer',
-                          font: 'inherit',
-                          color: 'inherit',
-                        }}
-                      >
-                        <div
+              <>
+                <ul className="material-list" style={{ marginTop: 0 }}>
+                  {sets.map((s) => {
+                    const selected = s.id === selectedSetId;
+                    const totalSec = s.questions.reduce(
+                      (sum, q) => sum + (q.timeLimitSeconds || 20),
+                      0
+                    );
+                    return (
+                      <li key={s.id} style={{ padding: '14px 0' }}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSetId(s.id)}
                           style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            gap: 12,
-                            alignItems: 'center',
+                            width: '100%',
+                            textAlign: 'left',
+                            background: selected ? 'var(--soc-surface)' : 'transparent',
+                            border: selected
+                              ? '1px solid var(--soc-accent)'
+                              : '1px solid transparent',
+                            padding: '14px 16px',
+                            cursor: 'pointer',
+                            font: 'inherit',
+                            color: 'inherit',
                           }}
                         >
-                          <strong style={{ color: 'var(--soc-accent)', fontSize: 18 }}>
-                            {s.title}
-                          </strong>
-                          <span className="status-pill status-pill--pending">
-                            {s.questions.length} Qs · {s.topic}
-                          </span>
-                        </div>
-                        <p style={{ fontSize: 13, marginTop: 6 }}>{s.description}</p>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              gap: 12,
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <strong style={{ color: 'var(--soc-accent)', fontSize: 18 }}>
+                              {s.title}
+                            </strong>
+                            <span className="status-pill status-pill--pending">
+                              {s.questions.length} Qs · {totalSec}s total · {s.topic}
+                            </span>
+                          </div>
+                          <p style={{ fontSize: 13, marginTop: 6 }}>{s.description}</p>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {selectedSet && (
+                  <div className="portal-card" style={{ marginTop: 18 }}>
+                    <h4>Per-Question Timers ({selectedSet.title})</h4>
+                    <p style={{ fontSize: 13, marginTop: 4, marginBottom: 12 }}>
+                      Adjust the exact seconds allocated to each question before launching:
+                    </p>
+                    <ul className="material-list" style={{ margin: 0 }}>
+                      {selectedSet.questions.map((q, idx) => (
+                        <li key={q.id} className="admin-member-row" style={{ padding: '10px 0' }}>
+                          <div style={{ flex: 1, minWidth: 200 }}>
+                            <strong style={{ color: 'var(--soc-accent)', fontSize: 14 }}>
+                              Q{idx + 1}. {q.prompt}
+                            </strong>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <input
+                              type="number"
+                              min={5}
+                              max={180}
+                              aria-label={`Seconds for question ${idx + 1}`}
+                              value={q.timeLimitSeconds || 20}
+                              onChange={(e) =>
+                                void handleUpdateSelectedSetQuestionTime(
+                                  idx,
+                                  Number(e.target.value)
+                                )
+                              }
+                              style={{
+                                width: 74,
+                                background: 'var(--soc-bg)',
+                                border: '1px solid var(--soc-line)',
+                                color: 'var(--soc-text)',
+                                fontFamily: 'var(--font-mono)',
+                                fontSize: 13,
+                                padding: '6px 8px',
+                              }}
+                            />
+                            <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>sec</span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -340,18 +510,20 @@ export function AdminQuizTab() {
               ))}
             </div>
 
-            <div className="form-field" style={{ marginTop: 18 }}>
-              <label htmlFor="quiz-dur">Game duration</label>
-              <select
-                id="quiz-dur"
-                value={durationSec}
-                onChange={(e) => setDurationSec(Number(e.target.value))}
+            {selectedSet && (
+              <div
+                style={{
+                  marginTop: 18,
+                  padding: '12px 14px',
+                  border: '1px solid var(--soc-line)',
+                  background: 'var(--soc-surface)',
+                  fontSize: 13,
+                }}
               >
-                <option value={120}>2 minutes (Quick Sprint)</option>
-                <option value={180}>3 minutes (Standard)</option>
-                <option value={300}>5 minutes (Full Match)</option>
-              </select>
-            </div>
+                <strong>Quiz Schedule:</strong> {selectedSet.questions.length} questions ·{' '}
+                <strong>{selectedTotalSeconds}s</strong> total allocated across questions.
+              </div>
+            )}
 
             <label
               style={{
@@ -359,6 +531,7 @@ export function AdminQuizTab() {
                 alignItems: 'center',
                 gap: 10,
                 fontSize: 14,
+                marginTop: 18,
                 marginBottom: 20,
                 cursor: 'pointer',
               }}
@@ -374,6 +547,7 @@ export function AdminQuizTab() {
             <button
               type="button"
               className="society-button"
+              disabled={!selectedSet}
               onClick={() => void handleHostGame()}
             >
               Host Live Game <ArrowRightIcon />
@@ -387,9 +561,9 @@ export function AdminQuizTab() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <span className="status-pill status-pill--approved">
                   {activeRoom.status === 'waiting'
-                    ? 'Waiting Lobby'
+                    ? `Waiting Lobby · ${totalQ} Questions`
                     : activeRoom.status === 'playing'
-                      ? `Live · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')} left`
+                      ? `Q${activeRoom.currentQuestionIndex + 1}/${totalQ} · ${questionSecondsLeft}s left`
                       : 'Finished · Final Podium'}
                 </span>
                 <span className="status-pill status-pill--pending">{modeMeta.name}</span>
@@ -403,6 +577,7 @@ export function AdminQuizTab() {
                   type="button"
                   className="society-button"
                   onClick={async () => {
+                    advancingRef.current = '';
                     const started = await quizService.startGame(activeRoom.pin);
                     if (started) setActiveRoom(started);
                   }}
@@ -411,16 +586,34 @@ export function AdminQuizTab() {
                 </button>
               )}
               {activeRoom.status === 'playing' && (
-                <button
-                  type="button"
-                  className="society-button"
-                  onClick={async () => {
-                    const ended = await quizService.finishGame(activeRoom.pin);
-                    if (ended) setActiveRoom(ended);
-                  }}
-                >
-                  End Game Now
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="society-button"
+                    onClick={async () => {
+                      const res = await quizService.advanceQuestion(
+                        activeRoom.pin,
+                        activeRoom.currentQuestionIndex,
+                        true
+                      );
+                      if (res.room) setActiveRoom(res.room);
+                    }}
+                  >
+                    {activeRoom.currentQuestionIndex + 1 >= totalQ
+                      ? 'Finish Game & Lock Podium'
+                      : 'Next Question Now'}
+                  </button>
+                  <button
+                    type="button"
+                    className="completion-btn"
+                    onClick={async () => {
+                      const ended = await quizService.finishGame(activeRoom.pin);
+                      if (ended) setActiveRoom(ended);
+                    }}
+                  >
+                    End Now
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -431,6 +624,30 @@ export function AdminQuizTab() {
               </button>
             </div>
           </div>
+
+          {activeRoom.status === 'playing' && activeQuestionObj && (
+            <div className="portal-card" style={{ marginTop: 22 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span className="slide-stage__kicker">
+                  Active Question {activeRoom.currentQuestionIndex + 1} of {totalQ} ·{' '}
+                  {getQuestionDurationSeconds(activeRoom, activeQuestionObj)}s allocated
+                </span>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13 }}>
+                  {answeredOnCurrentQ} / {activeRoom.players.length} answered ·{' '}
+                  <strong>{questionSecondsLeft}s</strong> remaining
+                </span>
+              </div>
+              <h3 style={{ marginTop: 8 }}>{activeQuestionObj.prompt}</h3>
+            </div>
+          )}
 
           <div className="connect-grid" style={{ marginTop: 28 }}>
             <div className="portal-card">

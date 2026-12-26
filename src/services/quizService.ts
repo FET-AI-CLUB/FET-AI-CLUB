@@ -28,6 +28,10 @@ export interface QuizGameRoom {
   setTitle: string;
   mode: QuizGameMode;
   durationSeconds: number;
+  currentQuestionIndex: number;
+  questionStartedAt?: string;
+  questionCount: number;
+  questionDurations: number[];
   status: GameStatus;
   hostName: string;
   createdAt: string;
@@ -35,6 +39,62 @@ export interface QuizGameRoom {
   endedAt?: string;
   players: QuizPlayer[];
   activityFeed: string[];
+}
+
+export interface QuizMonthOption {
+  month: string;
+  label: string;
+}
+
+export interface QuizStandingSummary {
+  points: number;
+  rank: number | null;
+  totalMembers: number;
+  gamesPlayed: number;
+}
+
+export interface QuizLeaderboardRow {
+  userId: string;
+  name: string;
+  points: number;
+  gamesPlayed: number;
+  rank: number;
+  isMe: boolean;
+}
+
+export interface QuizSessionHistoryRow {
+  pin: string;
+  setTitle: string;
+  mode: QuizGameMode;
+  playedAt: string;
+  monthKey: string;
+  sessionPoints: number;
+  sessionRank: number;
+  sessionTotalPlayers: number;
+  correctCount: number;
+  answeredCount: number;
+}
+
+export interface MemberQuizStandings {
+  month: string;
+  monthLabel: string;
+  availableMonths: QuizMonthOption[];
+  global: QuizStandingSummary;
+  monthly: QuizStandingSummary;
+  globalLeaderboard: QuizLeaderboardRow[];
+  monthLeaderboard: QuizLeaderboardRow[];
+  sessions: QuizSessionHistoryRow[];
+}
+
+export interface QuizAnswerResult {
+  ok: boolean;
+  alreadyAnswered?: boolean;
+  stale?: boolean;
+  pointsAwarded: number;
+  answerOrder: number;
+  correctOrder: number;
+  elapsedMs: number;
+  message?: string;
 }
 
 export interface ChestRewardOption {
@@ -73,12 +133,19 @@ function mapPlayerRow(r: Record<string, unknown>): QuizPlayer {
 }
 
 function mapRoomRow(r: Record<string, unknown>, players: QuizPlayer[]): QuizGameRoom {
+  const rawDurations = Array.isArray(r.question_durations)
+    ? (r.question_durations as unknown[]).map((v) => Math.max(5, Number(v) || 20))
+    : [];
   return {
     pin: String(r.pin),
     setId: String(r.set_id ?? ''),
     setTitle: String(r.set_title ?? ''),
     mode: r.mode as QuizGameMode,
     durationSeconds: Number(r.duration_seconds ?? 180),
+    currentQuestionIndex: Number(r.current_question_index ?? 0),
+    questionStartedAt: r.question_started_at ? String(r.question_started_at) : undefined,
+    questionCount: Number(r.question_count ?? rawDurations.length),
+    questionDurations: rawDurations,
     status: r.status as GameStatus,
     hostName: String(r.host_name ?? 'FET Host'),
     createdAt: String(r.created_at ?? new Date().toISOString()),
@@ -87,6 +154,24 @@ function mapRoomRow(r: Record<string, unknown>, players: QuizPlayer[]): QuizGame
     players,
     activityFeed: Array.isArray(r.activity_feed) ? (r.activity_feed as string[]) : [],
   };
+}
+
+export function getQuestionDurationSeconds(room: QuizGameRoom, question?: QuizQuestion): number {
+  const fromRoom = room.questionDurations[room.currentQuestionIndex];
+  const raw = fromRoom ?? question?.timeLimitSeconds ?? 20;
+  return Math.max(5, Number(raw) || 20);
+}
+
+export function getQuestionRemainingSeconds(
+  room: QuizGameRoom,
+  question?: QuizQuestion
+): number {
+  const total = getQuestionDurationSeconds(room, question);
+  if (room.status !== 'playing') return total;
+  const anchor = room.questionStartedAt ?? room.startedAt;
+  if (!anchor) return total;
+  const elapsed = Math.floor((Date.now() - new Date(anchor).getTime()) / 1000);
+  return Math.max(0, total - elapsed);
 }
 
 /**
@@ -112,6 +197,11 @@ export const quizService = {
         { event: '*', schema: 'public', table: 'quiz_players', filter: `pin=eq.${pin}` },
         () => onUpdate()
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'quiz_answers', filter: `pin=eq.${pin}` },
+        () => onUpdate()
+      )
       .subscribe();
 
     return () => {
@@ -132,7 +222,10 @@ export const quizService = {
       title: String(r.title),
       topic: String(r.topic),
       description: String(r.description),
-      questions: (r.questions as QuizQuestion[]) ?? [],
+      questions: ((r.questions as QuizQuestion[]) ?? []).map((q) => ({
+        ...q,
+        timeLimitSeconds: Math.max(5, Number(q.timeLimitSeconds ?? 20)),
+      })),
     }));
   },
 
@@ -151,6 +244,7 @@ export const quizService = {
     const { data: userData } = await supabase.auth.getUser();
     const formattedQuestions: QuizQuestion[] = input.questions.map((q, idx) => ({
       ...q,
+      timeLimitSeconds: Math.max(5, Math.min(180, Number(q.timeLimitSeconds) || 20)),
       id: `q-${Date.now()}-${idx}`,
     }));
 
@@ -180,6 +274,22 @@ export const quizService = {
         questions: (row.questions as QuizQuestion[]) ?? [],
       },
     };
+  },
+
+  async updateQuizSetQuestions(
+    setId: string,
+    questions: QuizQuestion[]
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Quiz service unavailable.' };
+    const sanitized = questions.map((q) => ({
+      ...q,
+      timeLimitSeconds: Math.max(5, Math.min(180, Number(q.timeLimitSeconds) || 20)),
+    }));
+    const { error } = await supabase
+      .from('quiz_sets')
+      .update({ questions: sanitized })
+      .eq('id', setId);
+    return error ? { ok: false, error: error.message } : { ok: true };
   },
 
   // ---------- Live Game Rooms ----------
@@ -231,12 +341,20 @@ export const quizService = {
   async hostGame(params: {
     setId: string;
     mode: QuizGameMode;
-    durationSeconds: number;
+    questionDurations?: number[];
     includeBots?: boolean;
   }): Promise<{ ok: boolean; room?: QuizGameRoom; error?: string }> {
     if (!supabase) return { ok: false, error: 'Quiz service is temporarily unavailable.' };
     const set = await this.getQuizSetById(params.setId);
     if (!set) return { ok: false, error: 'Selected quiz set was not found.' };
+    if (set.questions.length === 0) {
+      return { ok: false, error: 'Selected quiz set has no questions.' };
+    }
+
+    const durations = set.questions.map((q, i) =>
+      Math.max(5, Math.min(180, Number(params.questionDurations?.[i] ?? q.timeLimitSeconds) || 20))
+    );
+    const totalSeconds = durations.reduce((sum, s) => sum + s, 0);
 
     const { data: userData } = await supabase.auth.getUser();
     const pin = String(Math.floor(100000 + Math.random() * 900000));
@@ -246,11 +364,14 @@ export const quizService = {
       set_id: set.id,
       set_title: set.title,
       mode: params.mode,
-      duration_seconds: params.durationSeconds,
+      duration_seconds: totalSeconds,
+      current_question_index: 0,
+      question_count: set.questions.length,
+      question_durations: durations,
       status: 'waiting',
       host_id: userData.user?.id ?? null,
       host_name: 'FET Host',
-      activity_feed: [`Game #${pin} created (${set.title})`],
+      activity_feed: [`Game #${pin} created (${set.title} · ${set.questions.length} Qs)`],
     });
 
     if (error) {
@@ -331,15 +452,41 @@ export const quizService = {
     if (!supabase) return undefined;
     const room = await this.getGameByPin(pin);
     if (!room) return undefined;
+    const nowIso = new Date().toISOString();
     await supabase
       .from('quiz_games')
       .update({
         status: 'playing',
-        started_at: new Date().toISOString(),
-        activity_feed: ['Game started!', ...room.activityFeed].slice(0, 14),
+        started_at: nowIso,
+        current_question_index: 0,
+        question_started_at: nowIso,
+        activity_feed: [
+          `Question 1 of ${Math.max(1, room.questionCount)} started`,
+          ...room.activityFeed,
+        ].slice(0, 14),
       })
       .eq('pin', pin);
     return this.getGameByPin(pin);
+  },
+
+  async advanceQuestion(
+    pin: string,
+    expectedIndex: number,
+    force = false
+  ): Promise<{ room?: QuizGameRoom; advanced: boolean; finished: boolean }> {
+    if (!supabase) return { advanced: false, finished: false };
+    const { data } = await supabase.rpc('advance_quiz_question', {
+      p_pin: pin,
+      p_expected_index: expectedIndex,
+      p_force: force,
+    });
+    const res = (data ?? {}) as { advanced?: boolean; finished?: boolean };
+    const room = await this.getGameByPin(pin);
+    return {
+      room,
+      advanced: Boolean(res.advanced),
+      finished: Boolean(res.finished),
+    };
   },
 
   async finishGame(pin: string): Promise<QuizGameRoom | undefined> {
@@ -357,6 +504,16 @@ export const quizService = {
     return this.getGameByPin(pin);
   },
 
+  async getQuestionAnswerCount(pin: string, questionIndex: number): Promise<number> {
+    if (!supabase) return 0;
+    const { count } = await supabase
+      .from('quiz_answers')
+      .select('id', { count: 'exact', head: true })
+      .eq('pin', pin)
+      .eq('question_index', questionIndex);
+    return count ?? 0;
+  },
+
   async tickBots(pin: string): Promise<void> {
     if (!supabase) return;
     const room = await this.getGameByPin(pin);
@@ -364,52 +521,138 @@ export const quizService = {
     const bots = room.players.filter((p) => p.isBot);
     if (bots.length === 0) return;
 
-    const picked = bots[Math.floor(Math.random() * bots.length)];
-    const correct = Math.random() > 0.28;
-    const delta = correct ? (room.mode === 'classic' ? 120 : 140) : 0;
+    const remaining = getQuestionRemainingSeconds(room);
+    const duration = getQuestionDurationSeconds(room);
+    if (duration - remaining < 2) return;
 
-    await supabase
-      .from('quiz_players')
-      .update({
-        answered_count: picked.answeredCount + 1,
-        correct_count: picked.correctCount + (correct ? 1 : 0),
-        streak: correct ? picked.streak + 1 : 0,
-        score: picked.score + delta,
-      })
-      .eq('id', picked.id);
+    const picked = bots[Math.floor(Math.random() * bots.length)];
+    const correct = Math.random() > 0.25;
+    await supabase.rpc('submit_quiz_answer', {
+      p_pin: pin,
+      p_player_id: picked.id,
+      p_question_index: room.currentQuestionIndex,
+      p_is_correct: correct,
+    });
   },
 
-  async recordQuestionAttempt(params: {
+  async submitQuestionAnswer(params: {
     pin: string;
     playerId: string;
+    questionIndex: number;
     isCorrect: boolean;
-    fastBonus?: boolean;
-  }): Promise<{ room?: QuizGameRoom; earnedPoints: number }> {
-    if (!supabase) return { earnedPoints: 0 };
-    const room = await this.getGameByPin(params.pin);
-    if (!room) return { earnedPoints: 0 };
-    const me = room.players.find((p) => p.id === params.playerId);
-    if (!me) return { room, earnedPoints: 0 };
-
-    const nextStreak = params.isCorrect ? me.streak + 1 : 0;
-    let earned = 0;
-    if (params.isCorrect && room.mode === 'classic') {
-      const mult = nextStreak >= 3 ? 2 : nextStreak === 2 ? 1.5 : 1;
-      earned = Math.round((100 + (params.fastBonus ? 40 : 0)) * mult);
+  }): Promise<{ room?: QuizGameRoom; result: QuizAnswerResult }> {
+    if (!supabase) {
+      return {
+        result: {
+          ok: false,
+          pointsAwarded: 0,
+          answerOrder: 0,
+          correctOrder: 0,
+          elapsedMs: 0,
+          message: 'Quiz service unavailable.',
+        },
+      };
     }
 
-    await supabase
-      .from('quiz_players')
-      .update({
-        answered_count: me.answeredCount + 1,
-        correct_count: me.correctCount + (params.isCorrect ? 1 : 0),
-        streak: nextStreak,
-        score: me.score + earned,
-      })
-      .eq('id', me.id);
+    const { data, error } = await supabase.rpc('submit_quiz_answer', {
+      p_pin: params.pin,
+      p_player_id: params.playerId,
+      p_question_index: params.questionIndex,
+      p_is_correct: params.isCorrect,
+    });
 
+    if (error || !data) {
+      return {
+        result: {
+          ok: false,
+          pointsAwarded: 0,
+          answerOrder: 0,
+          correctOrder: 0,
+          elapsedMs: 0,
+          message: error?.message ?? 'Could not submit answer.',
+        },
+      };
+    }
+
+    const d = data as Record<string, unknown>;
     const updated = await this.getGameByPin(params.pin);
-    return { room: updated, earnedPoints: earned };
+    return {
+      room: updated,
+      result: {
+        ok: Boolean(d.ok),
+        alreadyAnswered: Boolean(d.already_answered),
+        stale: Boolean(d.stale),
+        pointsAwarded: Number(d.points_awarded ?? 0),
+        answerOrder: Number(d.answer_order ?? 0),
+        correctOrder: Number(d.correct_order ?? 0),
+        elapsedMs: Number(d.elapsed_ms ?? 0),
+        message: d.message ? String(d.message) : undefined,
+      },
+    };
+  },
+
+  async getMyQuizStandings(month?: string): Promise<MemberQuizStandings | null> {
+    if (!supabase) return null;
+    const { data, error } = await supabase.rpc('get_my_quiz_standings', {
+      p_month: month ?? null,
+    });
+    if (error || !data) return null;
+    const d = data as Record<string, unknown>;
+    const g = (d.global ?? {}) as Record<string, unknown>;
+    const m = (d.monthly ?? {}) as Record<string, unknown>;
+    const mapBoard = (rows: unknown): QuizLeaderboardRow[] =>
+      Array.isArray(rows)
+        ? (rows as Array<Record<string, unknown>>).map((r) => ({
+            userId: String(r.user_id),
+            name: String(r.name ?? 'Member'),
+            points: Number(r.points ?? 0),
+            gamesPlayed: Number(r.games_played ?? 0),
+            rank: Number(r.rank ?? 0),
+            isMe: Boolean(r.is_me),
+          }))
+        : [];
+
+    const mapSessions = (rows: unknown): QuizSessionHistoryRow[] =>
+      Array.isArray(rows)
+        ? (rows as Array<Record<string, unknown>>).map((s) => ({
+            pin: String(s.pin),
+            setTitle: String(s.set_title ?? ''),
+            mode: (s.mode as QuizGameMode) ?? 'classic',
+            playedAt: String(s.played_at ?? ''),
+            monthKey: String(s.month_key ?? ''),
+            sessionPoints: Number(s.session_points ?? 0),
+            sessionRank: Number(s.session_rank ?? 0),
+            sessionTotalPlayers: Number(s.session_total_players ?? 0),
+            correctCount: Number(s.correct_count ?? 0),
+            answeredCount: Number(s.answered_count ?? 0),
+          }))
+        : [];
+
+    return {
+      month: String(d.month ?? ''),
+      monthLabel: String(d.month_label ?? ''),
+      availableMonths: Array.isArray(d.available_months)
+        ? (d.available_months as Array<Record<string, unknown>>).map((opt) => ({
+            month: String(opt.month),
+            label: String(opt.label),
+          }))
+        : [],
+      global: {
+        points: Number(g.points ?? 0),
+        rank: g.rank !== null && g.rank !== undefined ? Number(g.rank) : null,
+        totalMembers: Number(g.total_members ?? 0),
+        gamesPlayed: Number(g.games_played ?? 0),
+      },
+      monthly: {
+        points: Number(m.points ?? 0),
+        rank: m.rank !== null && m.rank !== undefined ? Number(m.rank) : null,
+        totalMembers: Number(m.total_members ?? 0),
+        gamesPlayed: Number(m.games_played ?? 0),
+      },
+      globalLeaderboard: mapBoard(d.global_leaderboard),
+      monthLeaderboard: mapBoard(d.month_leaderboard),
+      sessions: mapSessions(d.sessions),
+    };
   },
 
   generateGoldChests(room: QuizGameRoom, playerId: string): ChestRewardOption[] {

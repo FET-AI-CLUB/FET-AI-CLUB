@@ -1,20 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
+import { QuizStandingsCard } from '../components/QuizStandingsCard';
 import { QUIZ_AVATARS, QUIZ_MODES, type QuizSet } from '../data/quizData';
 import { Link, useLocation } from '../router/Router';
 import { clubDataService } from '../services/clubDataService';
 import {
+  getQuestionDurationSeconds,
+  getQuestionRemainingSeconds,
   quizService,
   type ChestRewardOption,
   type QuizGameRoom,
 } from '../services/quizService';
-
-function getRemainingSeconds(room: QuizGameRoom): number {
-  if (room.status !== 'playing' || !room.startedAt) return room.durationSeconds;
-  const elapsed = Math.floor((Date.now() - new Date(room.startedAt).getTime()) / 1000);
-  return Math.max(0, room.durationSeconds - elapsed);
-}
 
 export function QuizArenaPage() {
   const { search } = useLocation();
@@ -31,17 +28,19 @@ export function QuizArenaPage() {
   const [quizSet, setQuizSet] = useState<QuizSet | undefined>(undefined);
   const [openGamePreview, setOpenGamePreview] = useState<QuizGameRoom | undefined>(undefined);
 
-  // Gameplay state
-  const [questionIdx, setQuestionIdx] = useState(0);
-  const [phase, setPhase] = useState<'question' | 'feedback' | 'chest' | 'crypto'>('question');
+  // Per-question synchronized gameplay state
+  const [answeredQuestionIdx, setAnsweredQuestionIdx] = useState<number | null>(null);
+  const [phase, setPhase] = useState<'question' | 'chest' | 'crypto' | 'locked'>('question');
   const [wasCorrect, setWasCorrect] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState('');
   const [chests, setChests] = useState<ChestRewardOption[]>([]);
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [qSecondsLeft, setQSecondsLeft] = useState(20);
+  const [submittingAnswer, setSubmittingAnswer] = useState(false);
+  const advancingRef = useRef<string>('');
 
   const backendReady = quizService.isConfigured();
 
-  // Pre-fill nickname from authenticated Supabase profile + check open game
+  // Pre-fill nickname from authenticated profile + check open game
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -79,20 +78,39 @@ export function QuizArenaPage() {
     return unsub;
   }, [session?.pin]);
 
-  // Live countdown timer during active game
+  // Reset player answer UI whenever the host/timer advances to a new question index
   useEffect(() => {
     if (!room || room.status !== 'playing') return;
-    setSecondsLeft(getRemainingSeconds(room));
+    if (answeredQuestionIdx !== room.currentQuestionIndex) {
+      setPhase('question');
+      setFeedbackBanner('');
+      setWasCorrect(false);
+      setChests([]);
+    }
+  }, [room?.currentQuestionIndex, room?.status, answeredQuestionIdx]);
+
+  // Synchronized per-question countdown timer (triggers advance at 0s)
+  useEffect(() => {
+    if (!room || room.status !== 'playing') return;
+    const qIdx = room.currentQuestionIndex;
+    const qObj = quizSet?.questions[qIdx];
+    setQSecondsLeft(getQuestionRemainingSeconds(room, qObj));
+
     const timer = window.setInterval(async () => {
-      const rem = getRemainingSeconds(room);
-      setSecondsLeft(rem);
+      const rem = getQuestionRemainingSeconds(room, qObj);
+      setQSecondsLeft(rem);
       if (rem <= 0) {
-        const ended = await quizService.finishGame(room.pin);
-        if (ended) setRoom(ended);
+        const lockKey = `${room.pin}:${qIdx}`;
+        if (advancingRef.current === lockKey) return;
+        advancingRef.current = lockKey;
+
+        const res = await quizService.advanceQuestion(room.pin, qIdx, false);
+        if (res.room) setRoom(res.room);
       }
-    }, 1000);
+    }, 500);
+
     return () => window.clearInterval(timer);
-  }, [room?.pin, room?.status, room?.startedAt]);
+  }, [room?.pin, room?.status, room?.currentQuestionIndex, room?.questionStartedAt, quizSet]);
 
   const handleJoin = async (e: FormEvent) => {
     e.preventDefault();
@@ -109,60 +127,84 @@ export function QuizArenaPage() {
       setJoinError(res.message);
       return;
     }
+    advancingRef.current = '';
     setSession({ pin: res.room.pin, playerId: res.player.id });
     setRoom(res.room);
-    setQuestionIdx(0);
+    setAnsweredQuestionIdx(null);
     setPhase('question');
   };
 
   const leaveGame = () => {
+    advancingRef.current = '';
     setSession(null);
     setRoom(undefined);
     setQuizSet(undefined);
+    setAnsweredQuestionIdx(null);
     setPhase('question');
   };
 
   const questions = quizSet?.questions ?? [];
-  const currentQ = questions.length > 0 ? questions[questionIdx % questions.length] : undefined;
+  const currentQIndex = room?.currentQuestionIndex ?? 0;
+  const currentQ = questions[currentQIndex];
   const me = room?.players.find((p) => p.id === session?.playerId);
   const sortedPlayers = room ? [...room.players].sort((a, b) => b.score - a.score) : [];
   const myRank = me ? sortedPlayers.findIndex((p) => p.id === me.id) + 1 : 0;
   const modeMeta = room ? QUIZ_MODES.find((m) => m.id === room.mode) ?? QUIZ_MODES[0] : QUIZ_MODES[0];
 
+  const totalQuestionsCount = room
+    ? Math.max(questions.length, room.questionCount, room.questionDurations.length, 1)
+    : 1;
+  const qTotalSeconds = room ? getQuestionDurationSeconds(room, currentQ) : 20;
+  const qPct = Math.max(0, Math.min(100, Math.round((qSecondsLeft / qTotalSeconds) * 100)));
+
   const handleAnswer = async (chosenIdx: number) => {
-    if (!room || !me || !currentQ || phase !== 'question') return;
+    if (!room || !me || !currentQ || phase !== 'question' || submittingAnswer) return;
+    if (answeredQuestionIdx === currentQIndex) return;
+
+    setSubmittingAnswer(true);
     const isCorrect = chosenIdx === currentQ.correctIndex;
-    const { room: updated, earnedPoints } = await quizService.recordQuestionAttempt({
+    const { room: updated, result } = await quizService.submitQuestionAnswer({
       pin: room.pin,
       playerId: me.id,
+      questionIndex: currentQIndex,
       isCorrect,
-      fastBonus: true,
     });
-    if (updated) setRoom(updated);
-    setWasCorrect(isCorrect);
+    setSubmittingAnswer(false);
 
-    if (!isCorrect) {
-      setFeedbackBanner(`Not quite — ${currentQ.explanation}`);
-      setPhase('feedback');
+    if (result.stale) {
+      if (updated) setRoom(updated);
       return;
     }
 
+    if (updated) setRoom(updated);
+    setAnsweredQuestionIdx(currentQIndex);
+    setWasCorrect(isCorrect);
+
+    if (!isCorrect) {
+      setFeedbackBanner(`Not quite — 0 pts. ${currentQ.explanation}`);
+      setPhase('locked');
+      return;
+    }
+
+    const speedNote =
+      result.correctOrder === 1
+        ? '1st fastest!'
+        : `#${result.correctOrder} fastest (${(result.elapsedMs / 1000).toFixed(1)}s)`;
+
     if (room.mode === 'classic') {
-      setFeedbackBanner(`Correct! +${earnedPoints} pts (${currentQ.explanation})`);
-      setPhase('feedback');
+      setFeedbackBanner(
+        `Correct! ${speedNote} · +${result.pointsAwarded} pts — ${currentQ.explanation}`
+      );
+      setPhase('locked');
     } else if (room.mode === 'gold-quest') {
+      setFeedbackBanner(`Correct! ${speedNote} · +${result.pointsAwarded} speed bonus`);
       const chestPool = quizService.generateGoldChests(updated ?? room, me.id);
       setChests(chestPool);
       setPhase('chest');
     } else if (room.mode === 'crypto-hack') {
+      setFeedbackBanner(`Correct! ${speedNote} · +${result.pointsAwarded} speed bonus`);
       setPhase('crypto');
     }
-  };
-
-  const advanceQuestion = () => {
-    setQuestionIdx((i) => i + 1);
-    setFeedbackBanner('');
-    setPhase('question');
   };
 
   useEffect(() => {
@@ -186,9 +228,9 @@ export function QuizArenaPage() {
         <div className="society-hero__copy">
           <h1>FET Quiz Arena</h1>
           <p>
-            Join a live quiz hosted by an FET AI Club administrator or Core Team facilitator. Enter
-            the 6-digit Game ID, pick your avatar, and compete in Classic, Gold Quest, or Crypto
-            Hack rounds.
+            Join a live timed quiz hosted by an FET AI Club administrator or Core Team facilitator.
+            Each question runs on its allocated timer — answer faster than other members to earn top
+            points and climb monthly and global standings.
           </p>
         </div>
       </header>
@@ -201,106 +243,111 @@ export function QuizArenaPage() {
         )}
 
         {!room || !me ? (
-          <div className="connect-grid">
-            <div>
-              <h2 style={{ marginBottom: 14 }}>Join a Live Quiz</h2>
-              {openGamePreview && (
-                <div className="society-archive-status" style={{ marginBottom: 20 }}>
-                  <strong>
-                    Live game open now: #{openGamePreview.pin}
-                    <span>{openGamePreview.setTitle}</span>
-                  </strong>
-                  <p>
-                    Mode: {QUIZ_MODES.find((m) => m.id === openGamePreview.mode)?.name} ·{' '}
-                    {openGamePreview.players.length} players in room.
-                  </p>
-                  <button
-                    type="button"
-                    className="completion-btn"
-                    style={{ marginTop: 10 }}
-                    onClick={() => setPinInput(openGamePreview.pin)}
-                  >
-                    Use Game ID {openGamePreview.pin}
-                  </button>
-                </div>
-              )}
-
-              {joinError && (
-                <div className="portal-alert portal-alert--error" role="alert">
-                  {joinError}
-                </div>
-              )}
-
-              <form onSubmit={(e) => void handleJoin(e)}>
-                <div className="form-field">
-                  <label htmlFor="quiz-pin">6-digit Game ID</label>
-                  <input
-                    id="quiz-pin"
-                    type="text"
-                    required
-                    maxLength={8}
-                    placeholder="e.g. 482910"
-                    value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value)}
-                    style={{ fontFamily: 'var(--font-mono)', fontSize: 18, letterSpacing: '0.12em' }}
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="quiz-nick">Nickname</label>
-                  <input
-                    id="quiz-nick"
-                    type="text"
-                    required
-                    maxLength={20}
-                    placeholder="Your display name"
-                    value={nickname}
-                    onChange={(e) => setNickname(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label>Choose your avatar</label>
-                  <div className="quiz-avatar-grid">
-                    {QUIZ_AVATARS.map((av) => (
-                      <button
-                        key={av.id}
-                        type="button"
-                        className={`quiz-avatar-btn${
-                          avatar === av.icon ? ' quiz-avatar-btn--active' : ''
-                        }`}
-                        onClick={() => setAvatar(av.icon)}
-                        title={av.label}
-                      >
-                        <span style={{ fontSize: 24 }}>{av.icon}</span>
-                        <span style={{ fontSize: 11 }}>{av.label}</span>
-                      </button>
-                    ))}
+          <>
+            <div className="connect-grid">
+              <div>
+                <h2 style={{ marginBottom: 14 }}>Join a Live Quiz</h2>
+                {openGamePreview && (
+                  <div className="society-archive-status" style={{ marginBottom: 20 }}>
+                    <strong>
+                      Live game open now: #{openGamePreview.pin}
+                      <span>{openGamePreview.setTitle}</span>
+                    </strong>
+                    <p>
+                      Mode: {QUIZ_MODES.find((m) => m.id === openGamePreview.mode)?.name} ·{' '}
+                      {openGamePreview.players.length} players in room.
+                    </p>
+                    <button
+                      type="button"
+                      className="completion-btn"
+                      style={{ marginTop: 10 }}
+                      onClick={() => setPinInput(openGamePreview.pin)}
+                    >
+                      Use Game ID {openGamePreview.pin}
+                    </button>
                   </div>
-                </div>
+                )}
 
-                <button type="submit" className="society-button" disabled={joining}>
-                  {joining ? 'Joining...' : 'Join Quiz Lobby'} <ArrowRightIcon />
-                </button>
-              </form>
+                {joinError && (
+                  <div className="portal-alert portal-alert--error" role="alert">
+                    {joinError}
+                  </div>
+                )}
+
+                <form onSubmit={(e) => void handleJoin(e)}>
+                  <div className="form-field">
+                    <label htmlFor="quiz-pin">6-digit Game ID</label>
+                    <input
+                      id="quiz-pin"
+                      type="text"
+                      required
+                      maxLength={8}
+                      placeholder="e.g. 482910"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      style={{ fontFamily: 'var(--font-mono)', fontSize: 18, letterSpacing: '0.12em' }}
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="quiz-nick">Nickname</label>
+                    <input
+                      id="quiz-nick"
+                      type="text"
+                      required
+                      maxLength={20}
+                      placeholder="Your display name"
+                      value={nickname}
+                      onChange={(e) => setNickname(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label>Choose your avatar</label>
+                    <div className="quiz-avatar-grid">
+                      {QUIZ_AVATARS.map((av) => (
+                        <button
+                          key={av.id}
+                          type="button"
+                          className={`quiz-avatar-btn${
+                            avatar === av.icon ? ' quiz-avatar-btn--active' : ''
+                          }`}
+                          onClick={() => setAvatar(av.icon)}
+                          title={av.label}
+                        >
+                          <span style={{ fontSize: 24 }}>{av.icon}</span>
+                          <span style={{ fontSize: 11 }}>{av.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button type="submit" className="society-button" disabled={joining}>
+                    {joining ? 'Joining...' : 'Join Quiz Lobby'} <ArrowRightIcon />
+                  </button>
+                </form>
+              </div>
+
+              <div className="portal-card" style={{ alignSelf: 'start' }}>
+                <h3>Speed Scoring &amp; Game Modes</h3>
+                <p style={{ fontSize: 14, marginTop: 8 }}>
+                  Every question has an administrator-set countdown in seconds. Faster correct
+                  answers earn up to 1,200+ points; the slowest correct answer earns the lowest
+                  score.
+                </p>
+                <ul className="material-list" style={{ marginTop: 14, marginBottom: 0 }}>
+                  {QUIZ_MODES.map((m) => (
+                    <li key={m.id} style={{ padding: '14px 0' }}>
+                      <strong style={{ color: 'var(--soc-accent)' }}>{m.name}</strong>
+                      <p style={{ fontSize: 13, marginTop: 6 }}>{m.summary}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
-            <div className="portal-card" style={{ alignSelf: 'start' }}>
-              <h3>Quiz Game Modes</h3>
-              <p style={{ fontSize: 14, marginTop: 8 }}>
-                Each live match is configured and launched by an administrator or Core Team
-                facilitator:
-              </p>
-              <ul className="material-list" style={{ marginTop: 14, marginBottom: 0 }}>
-                {QUIZ_MODES.map((m) => (
-                  <li key={m.id} style={{ padding: '14px 0' }}>
-                    <strong style={{ color: 'var(--soc-accent)' }}>{m.name}</strong>
-                    <p style={{ fontSize: 13, marginTop: 6 }}>{m.summary}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+            <QuizStandingsCard title="Monthly & Global Quiz Standings" />
+          </>
         ) : room.status === 'waiting' ? (
           <div className="portal-card">
             <div className="portal-header-bar">
@@ -310,7 +357,8 @@ export function QuizArenaPage() {
                 </span>
                 <h2 style={{ marginTop: 10 }}>{room.setTitle}</h2>
                 <p style={{ marginTop: 6, fontSize: 14 }}>
-                  Mode: <strong>{modeMeta.name}</strong> · Joined as{' '}
+                  Mode: <strong>{modeMeta.name}</strong> · {totalQuestionsCount} timed questions ·
+                  Joined as{' '}
                   <strong>
                     {me.avatar} {me.nickname}
                   </strong>
@@ -346,29 +394,34 @@ export function QuizArenaPage() {
                 </strong>
               </div>
               <div>
-                <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>{modeMeta.name}</span>
+                <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>Session Score</span>
                 <strong>
                   {me.score.toLocaleString()} {modeMeta.currency}
                 </strong>
               </div>
               <div>
-                <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>Rank / Streak</span>
+                <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>Session Pos / Streak</span>
                 <strong>
                   #{myRank} of {sortedPlayers.length} · {me.streak}🔥
                 </strong>
               </div>
               <div>
-                <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>Time left</span>
-                <strong>
-                  {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}
-                </strong>
+                <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>
+                  Q{currentQIndex + 1}/{totalQuestionsCount} Timer
+                </span>
+                <strong>{qSecondsLeft}s left</strong>
               </div>
+            </div>
+
+            <div className="progress-track" style={{ marginBottom: 20 }}>
+              <div className="progress-fill" style={{ width: `${qPct}%` }} />
             </div>
 
             {phase === 'question' && (
               <div className="quiz-stage-card">
                 <div className="slide-stage__kicker">
-                  Question {(questionIdx % questions.length) + 1} · Press 1–4 or click
+                  Question {currentQIndex + 1} of {totalQuestionsCount} · {qTotalSeconds}s timer ·
+                  Press 1–4 or click
                 </div>
                 <h2>{currentQ.prompt}</h2>
                 <div className="quiz-answer-grid">
@@ -376,6 +429,7 @@ export function QuizArenaPage() {
                     <button
                       key={idx}
                       type="button"
+                      disabled={submittingAnswer}
                       className={`quiz-answer-tile quiz-answer-tile--${idx}`}
                       onClick={() => void handleAnswer(idx)}
                     >
@@ -389,8 +443,8 @@ export function QuizArenaPage() {
 
             {phase === 'chest' && (
               <div className="quiz-stage-card">
-                <div className="slide-stage__kicker">Gold Quest · Correct Answer!</div>
-                <h2>Pick one mystery chest</h2>
+                <div className="slide-stage__kicker">Gold Quest · {feedbackBanner}</div>
+                <h2>Pick one mystery chest ({qSecondsLeft}s left)</h2>
                 <div className="quiz-chest-grid">
                   {chests.map((c, idx) => (
                     <button
@@ -404,8 +458,8 @@ export function QuizArenaPage() {
                           c
                         );
                         if (updated) setRoom(updated);
-                        setFeedbackBanner(summary);
-                        setPhase('feedback');
+                        setFeedbackBanner(`${feedbackBanner} — ${summary}`);
+                        setPhase('locked');
                       }}
                     >
                       <span style={{ fontSize: 34 }}>🧰</span>
@@ -419,8 +473,8 @@ export function QuizArenaPage() {
 
             {phase === 'crypto' && (
               <div className="quiz-stage-card">
-                <div className="slide-stage__kicker">Crypto Hack · Correct Answer!</div>
-                <h2>Choose your terminal action</h2>
+                <div className="slide-stage__kicker">Crypto Hack · {feedbackBanner}</div>
+                <h2>Choose your terminal action ({qSecondsLeft}s left)</h2>
                 <div className="quiz-chest-grid">
                   <button
                     type="button"
@@ -432,8 +486,8 @@ export function QuizArenaPage() {
                         'mine'
                       );
                       if (updated) setRoom(updated);
-                      setFeedbackBanner(result.message);
-                      setPhase('feedback');
+                      setFeedbackBanner(`${feedbackBanner} — ${result.message}`);
+                      setPhase('locked');
                     }}
                   >
                     <span style={{ fontSize: 30 }}>⛏️</span>
@@ -451,8 +505,8 @@ export function QuizArenaPage() {
                         'shield'
                       );
                       if (updated) setRoom(updated);
-                      setFeedbackBanner(result.message);
-                      setPhase('feedback');
+                      setFeedbackBanner(`${feedbackBanner} — ${result.message}`);
+                      setPhase('locked');
                     }}
                   >
                     <span style={{ fontSize: 30 }}>🛡️</span>
@@ -471,8 +525,8 @@ export function QuizArenaPage() {
                         topRival?.id
                       );
                       if (updated) setRoom(updated);
-                      setFeedbackBanner(result.message);
-                      setPhase('feedback');
+                      setFeedbackBanner(`${feedbackBanner} — ${result.message}`);
+                      setPhase('locked');
                     }}
                   >
                     <span style={{ fontSize: 30 }}>💻</span>
@@ -483,53 +537,64 @@ export function QuizArenaPage() {
               </div>
             )}
 
-            {phase === 'feedback' && (
+            {phase === 'locked' && (
               <div className="quiz-stage-card">
-                <div className="slide-stage__kicker">{wasCorrect ? 'Nice work' : 'Keep going'}</div>
-                <h2>{feedbackBanner}</h2>
-                <div style={{ marginTop: 22 }}>
-                  <button type="button" className="society-button" onClick={advanceQuestion}>
-                    Next Question <ArrowRightIcon />
-                  </button>
+                <div className="slide-stage__kicker">
+                  {wasCorrect ? 'Answer Locked' : 'Answer Locked'} · Question {currentQIndex + 1} of{' '}
+                  {totalQuestionsCount}
                 </div>
+                <h2>{feedbackBanner}</h2>
+                <p style={{ marginTop: 14, fontSize: 14, color: 'var(--soc-muted)' }}>
+                  Waiting for the question timer ({qSecondsLeft}s remaining) —{' '}
+                  {currentQIndex + 1 >= totalQuestionsCount
+                    ? 'final podium will lock automatically when time ends.'
+                    : 'the next question begins automatically for everyone when time ends.'}
+                </p>
               </div>
             )}
           </div>
         ) : (
-          <div className="portal-card">
-            <span className="status-pill status-pill--approved">
-              Final Results · Game #{room.pin}
-            </span>
-            <h2 style={{ fontSize: 40, marginTop: 10 }}>Podium Standings</h2>
-            <p style={{ marginTop: 8 }}>
-              You finished <strong>#{myRank}</strong> with{' '}
-              <strong>
-                {me.score.toLocaleString()} {modeMeta.currency}
-              </strong>{' '}
-              ({me.correctCount}/{me.answeredCount} correct).
-            </p>
+          <div>
+            <div className="portal-card">
+              <span className="status-pill status-pill--approved">
+                Final Results · Game #{room.pin}
+              </span>
+              <h2 style={{ fontSize: 40, marginTop: 10 }}>Session Podium Standings</h2>
+              <p style={{ marginTop: 8 }}>
+                Session Position: <strong>#{myRank} of {sortedPlayers.length}</strong> · Session Score:{' '}
+                <strong>
+                  {me.score.toLocaleString()} {modeMeta.currency}
+                </strong>{' '}
+                ({me.correctCount}/{me.answeredCount} correct).
+              </p>
 
-            <div className="quiz-podium-grid">
-              {sortedPlayers.slice(0, 3).map((plr, idx) => (
-                <div key={plr.id} className="quiz-podium-card">
-                  <div className="quiz-podium-rank">#{idx + 1}</div>
-                  <div style={{ fontSize: 36 }}>{plr.avatar}</div>
-                  <strong>{plr.nickname}</strong>
-                  <span>
-                    {plr.score.toLocaleString()} {modeMeta.currency}
-                  </span>
-                </div>
-              ))}
+              <div className="quiz-podium-grid">
+                {sortedPlayers.slice(0, 3).map((plr, idx) => (
+                  <div key={plr.id} className="quiz-podium-card">
+                    <div className="quiz-podium-rank">#{idx + 1}</div>
+                    <div style={{ fontSize: 36 }}>{plr.avatar}</div>
+                    <strong>{plr.nickname}</strong>
+                    <span>
+                      {plr.score.toLocaleString()} {modeMeta.currency}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="society-actions" style={{ marginTop: 26 }}>
+                <button type="button" className="society-button" onClick={leaveGame}>
+                  Join Another Game <ArrowRightIcon />
+                </button>
+                <Link className="society-button society-button--secondary" to="/portal/">
+                  Open Member Portal
+                </Link>
+              </div>
             </div>
 
-            <div className="society-actions" style={{ marginTop: 26 }}>
-              <button type="button" className="society-button" onClick={leaveGame}>
-                Join Another Game <ArrowRightIcon />
-              </button>
-              <Link className="society-button society-button--secondary" to="/portal/">
-                Back to Member Portal
-              </Link>
-            </div>
+            <QuizStandingsCard
+              title="Your Accumulated Monthly & Global Standings"
+              refreshKey={`${room.pin}-${room.status}`}
+            />
           </div>
         )}
       </section>

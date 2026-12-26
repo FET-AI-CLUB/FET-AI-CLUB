@@ -6,6 +6,7 @@ export interface QuizQuestion {
   options: [string, string, string, string];
   correctIndex: 0 | 1 | 2 | 3;
   explanation: string;
+  timeLimitSeconds: number;
 }
 
 export interface QuizSet {
@@ -76,6 +77,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 0,
         explanation: 'Training accuracy can be artificially high when a model memorises noise.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'q2',
@@ -83,6 +85,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         options: ['Cross-Entropy', 'Mean Squared Error (MSE)', 'Hinge Loss', 'Cosine Similarity'],
         correctIndex: 1,
         explanation: 'MSE penalises the average squared difference between predictions and targets.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'q3',
@@ -90,6 +93,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         options: ['L2 (Ridge)', 'L1 (Lasso)', 'BatchNorm', 'Dropout'],
         correctIndex: 1,
         explanation: 'The L1 penalty has sharp corners on coordinate axes, producing sparse weights.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'q4',
@@ -102,6 +106,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 1,
         explanation: 'Large steps bounce across the valley walls and can blow up the loss.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'q5',
@@ -109,6 +114,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         options: ['Overfitting', 'Underfitting', 'Data leakage', 'Perfect calibration'],
         correctIndex: 1,
         explanation: 'Underfitting models are too simple to capture the true signal.',
+        timeLimitSeconds: 15,
       },
       {
         id: 'q6',
@@ -121,6 +127,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 1,
         explanation: 'A trivial all-negative classifier gets 99% accuracy while missing every defect.',
+        timeLimitSeconds: 25,
       },
     ],
   },
@@ -141,6 +148,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 1,
         explanation: 'Products of linear matrices collapse into one equivalent matrix.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'd2',
@@ -153,6 +161,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 1,
         explanation: 'Reverse-mode autodiff computes gradients for all weights in one backward pass.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'd3',
@@ -165,6 +174,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 0,
         explanation: 'Large dot products saturate softmax into regions with near-zero gradients.',
+        timeLimitSeconds: 25,
       },
       {
         id: 'd4',
@@ -177,6 +187,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 0,
         explanation: 'Causal masking preserves autoregressive left-to-right generation.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'd5',
@@ -184,6 +195,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         options: ['SGD', 'AdamW', 'K-Means', 'PCA'],
         correctIndex: 1,
         explanation: 'AdamW applies weight decay directly to parameters rather than inside momentum.',
+        timeLimitSeconds: 20,
       },
     ],
   },
@@ -204,6 +216,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 0,
         explanation: 'Deterministic evals catch regressions whenever prompts or models change.',
+        timeLimitSeconds: 20,
       },
       {
         id: 'e2',
@@ -211,6 +224,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         options: ['~32 GB', '~16 GB', '~4–4.5 GB', '~512 KB'],
         correctIndex: 2,
         explanation: '8B × 0.5 bytes/param ≈ 4 GB plus minor quantisation scale overhead.',
+        timeLimitSeconds: 25,
       },
       {
         id: 'e3',
@@ -223,6 +237,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 1,
         explanation: 'Transparency about AI systems and human authorship is foundational.',
+        timeLimitSeconds: 15,
       },
       {
         id: 'e4',
@@ -235,6 +250,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
         ],
         correctIndex: 0,
         explanation: 'RAG retrieves relevant source context at query time, reducing hallucinations.',
+        timeLimitSeconds: 20,
       },
     ],
   },

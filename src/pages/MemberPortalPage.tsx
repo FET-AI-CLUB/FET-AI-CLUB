@@ -4,6 +4,7 @@ import { CoreTeamStudio } from '../components/CoreTeamStudio';
 import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import { QrScannerBox } from '../components/QrScannerBox';
+import { QuizStandingsCard } from '../components/QuizStandingsCard';
 import { BADGE_TIERS } from '../data/clubData';
 import { Link, useLocation, useNavigate } from '../router/Router';
 import {
@@ -599,6 +600,14 @@ export function MemberPortalPage() {
                 </ul>
               )}
             </section>
+
+            {/* Quiz Points & Monthly / Global Standings */}
+            {member.status === 'approved' && (
+              <QuizStandingsCard
+                title="Quiz Points, Monthly & Global Standings"
+                refreshKey={member.id}
+              />
+            )}
 
             {/* Core Team Studio (unlocked for Core Team and Admin accounts) */}
             {member.status === 'approved' &&
