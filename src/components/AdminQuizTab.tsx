@@ -21,7 +21,7 @@ export function AdminQuizTab() {
   const [questionSecondsLeft, setQuestionSecondsLeft] = useState<number>(20);
   const [answeredOnCurrentQ, setAnsweredOnCurrentQ] = useState<number>(0);
   const [copiedPin, setCopiedPin] = useState(false);
-  const advancingRef = useRef<string>('');
+  const lastAdvanceAttemptRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
 
   // Create custom quiz set drawer
   const [creatingSet, setCreatingSet] = useState(false);
@@ -66,10 +66,10 @@ export function AdminQuizTab() {
     };
   }, [activeRoom?.setId]);
 
-  // Subscribe to Supabase Realtime updates for the active hosted room
+  // Subscribe to Supabase Realtime updates + safety sync polling for active hosted room
   useEffect(() => {
-    if (!activeRoom?.pin) return;
-    const unsub = quizService.subscribeToGame(activeRoom.pin, async () => {
+    if (!activeRoom?.pin || activeRoom.status === 'finished') return;
+    const syncRoom = async () => {
       const updated = await quizService.getGameByPin(activeRoom.pin);
       if (updated) {
         setActiveRoom(updated);
@@ -79,11 +79,20 @@ export function AdminQuizTab() {
         );
         setAnsweredOnCurrentQ(cnt);
       }
+    };
+    const unsub = quizService.subscribeToGame(activeRoom.pin, () => {
+      void syncRoom();
     });
-    return unsub;
-  }, [activeRoom?.pin]);
+    const pollTimer = window.setInterval(() => {
+      void syncRoom();
+    }, 2000);
+    return () => {
+      unsub();
+      window.clearInterval(pollTimer);
+    };
+  }, [activeRoom?.pin, activeRoom?.status]);
 
-  // Per-question countdown + auto-advance to next question (or finish after last question)
+  // Per-question countdown + retry-safe auto-advance to next question (or finish after last question)
   useEffect(() => {
     if (!activeRoom || activeRoom.status !== 'playing') return;
 
@@ -100,8 +109,14 @@ export function AdminQuizTab() {
 
       if (rem <= 0) {
         const lockKey = `${activeRoom.pin}:${qIdx}`;
-        if (advancingRef.current === lockKey) return;
-        advancingRef.current = lockKey;
+        const nowMs = Date.now();
+        if (
+          lastAdvanceAttemptRef.current.key === lockKey &&
+          nowMs - lastAdvanceAttemptRef.current.at < 950
+        ) {
+          return;
+        }
+        lastAdvanceAttemptRef.current = { key: lockKey, at: nowMs };
 
         const res = await quizService.advanceQuestion(activeRoom.pin, qIdx, false);
         if (res.room) setActiveRoom(res.room);
@@ -149,7 +164,7 @@ export function AdminQuizTab() {
       setHostError(res.error ?? 'Could not create live quiz game.');
       return;
     }
-    advancingRef.current = '';
+    lastAdvanceAttemptRef.current = { key: '', at: 0 };
     setAnsweredOnCurrentQ(0);
     setActiveRoom(res.room);
     setQuestionSecondsLeft(getQuestionDurationSeconds(res.room, selectedSet.questions[0]));
@@ -577,7 +592,7 @@ export function AdminQuizTab() {
                   type="button"
                   className="society-button"
                   onClick={async () => {
-                    advancingRef.current = '';
+                    lastAdvanceAttemptRef.current = { key: '', at: 0 };
                     const started = await quizService.startGame(activeRoom.pin);
                     if (started) setActiveRoom(started);
                   }}

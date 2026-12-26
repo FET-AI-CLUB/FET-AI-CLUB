@@ -36,7 +36,7 @@ export function QuizArenaPage() {
   const [chests, setChests] = useState<ChestRewardOption[]>([]);
   const [qSecondsLeft, setQSecondsLeft] = useState(20);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
-  const advancingRef = useRef<string>('');
+  const lastAdvanceAttemptRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
 
   const backendReady = quizService.isConfigured();
 
@@ -68,15 +68,24 @@ export function QuizArenaPage() {
     };
   }, [room?.setId]);
 
-  // Subscribe to Supabase Realtime updates for the joined room
+  // Subscribe to Supabase Realtime updates + safety sync polling for simultaneous multi-device play
   useEffect(() => {
-    if (!session?.pin) return;
-    const unsub = quizService.subscribeToGame(session.pin, async () => {
+    if (!session?.pin || room?.status === 'finished') return;
+    const syncRoom = async () => {
       const latest = await quizService.getGameByPin(session.pin);
       if (latest) setRoom(latest);
+    };
+    const unsub = quizService.subscribeToGame(session.pin, () => {
+      void syncRoom();
     });
-    return unsub;
-  }, [session?.pin]);
+    const pollTimer = window.setInterval(() => {
+      void syncRoom();
+    }, 2000);
+    return () => {
+      unsub();
+      window.clearInterval(pollTimer);
+    };
+  }, [session?.pin, room?.status]);
 
   // Reset player answer UI whenever the host/timer advances to a new question index
   useEffect(() => {
@@ -89,7 +98,7 @@ export function QuizArenaPage() {
     }
   }, [room?.currentQuestionIndex, room?.status, answeredQuestionIdx]);
 
-  // Synchronized per-question countdown timer (triggers advance at 0s)
+  // Synchronized per-question countdown timer (triggers retry-safe advance at 0s)
   useEffect(() => {
     if (!room || room.status !== 'playing') return;
     const qIdx = room.currentQuestionIndex;
@@ -101,8 +110,14 @@ export function QuizArenaPage() {
       setQSecondsLeft(rem);
       if (rem <= 0) {
         const lockKey = `${room.pin}:${qIdx}`;
-        if (advancingRef.current === lockKey) return;
-        advancingRef.current = lockKey;
+        const nowMs = Date.now();
+        if (
+          lastAdvanceAttemptRef.current.key === lockKey &&
+          nowMs - lastAdvanceAttemptRef.current.at < 950
+        ) {
+          return;
+        }
+        lastAdvanceAttemptRef.current = { key: lockKey, at: nowMs };
 
         const res = await quizService.advanceQuestion(room.pin, qIdx, false);
         if (res.room) setRoom(res.room);
@@ -127,7 +142,7 @@ export function QuizArenaPage() {
       setJoinError(res.message);
       return;
     }
-    advancingRef.current = '';
+    lastAdvanceAttemptRef.current = { key: '', at: 0 };
     setSession({ pin: res.room.pin, playerId: res.player.id });
     setRoom(res.room);
     setAnsweredQuestionIdx(null);
@@ -135,7 +150,7 @@ export function QuizArenaPage() {
   };
 
   const leaveGame = () => {
-    advancingRef.current = '';
+    lastAdvanceAttemptRef.current = { key: '', at: 0 };
     setSession(null);
     setRoom(undefined);
     setQuizSet(undefined);

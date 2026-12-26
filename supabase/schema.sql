@@ -713,7 +713,7 @@ create policy "Anyone reads quiz_games" on public.quiz_games for select to anon,
 create policy "Core/Admin insert quiz_games" on public.quiz_games for insert to authenticated with check (private.is_core_or_admin());
 create policy "Core/Admin or active game update quiz_games" on public.quiz_games for update to anon, authenticated
   using (private.is_core_or_admin() or status in ('waiting', 'playing'))
-  with check (private.is_core_or_admin() or status in ('waiting', 'playing', 'finished'));
+  with check (private.is_core_or_admin() or status in ('waiting', 'playing'));
 create policy "Core/Admin delete quiz_games" on public.quiz_games for delete to authenticated using (private.is_core_or_admin());
 
 create policy "Anyone reads quiz_players" on public.quiz_players for select to anon, authenticated using (true);

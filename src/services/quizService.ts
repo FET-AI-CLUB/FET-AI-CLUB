@@ -156,6 +156,16 @@ function mapRoomRow(r: Record<string, unknown>, players: QuizPlayer[]): QuizGame
   };
 }
 
+let serverClockOffsetMs = 0;
+
+function syncServerClock(serverNow?: unknown) {
+  if (!serverNow) return;
+  const parsed = new Date(String(serverNow)).getTime();
+  if (!Number.isNaN(parsed)) {
+    serverClockOffsetMs = parsed - Date.now();
+  }
+}
+
 export function getQuestionDurationSeconds(room: QuizGameRoom, question?: QuizQuestion): number {
   const fromRoom = room.questionDurations[room.currentQuestionIndex];
   const raw = fromRoom ?? question?.timeLimitSeconds ?? 20;
@@ -170,7 +180,8 @@ export function getQuestionRemainingSeconds(
   if (room.status !== 'playing') return total;
   const anchor = room.questionStartedAt ?? room.startedAt;
   if (!anchor) return total;
-  const elapsed = Math.floor((Date.now() - new Date(anchor).getTime()) / 1000);
+  const syncedNow = Date.now() + serverClockOffsetMs;
+  const elapsed = Math.floor((syncedNow - new Date(anchor).getTime()) / 1000);
   return Math.max(0, total - elapsed);
 }
 
@@ -297,6 +308,23 @@ export const quizService = {
     if (!supabase) return undefined;
     const clean = pin.trim();
     if (!clean) return undefined;
+
+    const { data: stateData, error: stateErr } = await supabase.rpc('get_quiz_room_state', {
+      p_pin: clean,
+    });
+
+    if (!stateErr && stateData && typeof stateData === 'object') {
+      const payload = stateData as {
+        server_now?: string;
+        game?: Record<string, unknown>;
+        players?: Array<Record<string, unknown>>;
+      };
+      syncServerClock(payload.server_now);
+      if (payload.game) {
+        const players = (payload.players ?? []).map(mapPlayerRow);
+        return mapRoomRow(payload.game, players);
+      }
+    }
 
     const { data: gameRow, error } = await supabase
       .from('quiz_games')
@@ -450,22 +478,10 @@ export const quizService = {
 
   async startGame(pin: string): Promise<QuizGameRoom | undefined> {
     if (!supabase) return undefined;
-    const room = await this.getGameByPin(pin);
-    if (!room) return undefined;
-    const nowIso = new Date().toISOString();
-    await supabase
-      .from('quiz_games')
-      .update({
-        status: 'playing',
-        started_at: nowIso,
-        current_question_index: 0,
-        question_started_at: nowIso,
-        activity_feed: [
-          `Question 1 of ${Math.max(1, room.questionCount)} started`,
-          ...room.activityFeed,
-        ].slice(0, 14),
-      })
-      .eq('pin', pin);
+    const { data } = await supabase.rpc('start_quiz_game', { p_pin: pin });
+    if (data && typeof data === 'object') {
+      syncServerClock((data as { server_now?: string }).server_now);
+    }
     return this.getGameByPin(pin);
   },
 
@@ -480,7 +496,8 @@ export const quizService = {
       p_expected_index: expectedIndex,
       p_force: force,
     });
-    const res = (data ?? {}) as { advanced?: boolean; finished?: boolean };
+    const res = (data ?? {}) as { advanced?: boolean; finished?: boolean; server_now?: string };
+    syncServerClock(res.server_now);
     const room = await this.getGameByPin(pin);
     return {
       room,
