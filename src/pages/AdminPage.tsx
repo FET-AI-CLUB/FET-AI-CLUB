@@ -29,7 +29,12 @@ export function AdminPage() {
   const [members, setMembers] = useState<ClubMember[]>([]);
   const [membershipRequests, setMembershipRequests] = useState<MembershipRequest[]>([]);
   const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
+  const [approvalNoticeType, setApprovalNoticeType] = useState<'success' | 'error'>('success');
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const [emailRowFeedback, setEmailRowFeedback] = useState<
+    Record<string, { ok: boolean; message: string }>
+  >({});
   const [attendanceCounts, setAttendanceCounts] = useState<Record<string, number>>({});
   const [coreTeam, setCoreTeam] = useState<CoreTeamMember[]>([]);
   const [sessions, setSessions] = useState<ClubSession[]>([]);
@@ -399,7 +404,15 @@ export function AdminPage() {
             {tab === 'members' && (
               <div style={{ marginTop: 32 }}>
                 {approvalNotice && (
-                  <div className="portal-alert portal-alert--success" style={{ marginBottom: 22 }}>
+                  <div
+                    className={`portal-alert ${
+                      approvalNoticeType === 'error'
+                        ? 'portal-alert--error'
+                        : 'portal-alert--success'
+                    }`}
+                    role={approvalNoticeType === 'error' ? 'alert' : 'status'}
+                    style={{ marginBottom: 22 }}
+                  >
                     {approvalNotice}
                   </div>
                 )}
@@ -696,6 +709,20 @@ export function AdminPage() {
                                 {m.whatsappNumber ? ` · WhatsApp: ${m.whatsappNumber}` : ''} ·{' '}
                                 {m.department} · {m.yearOfStudy} · {m.trackInterest}
                               </span>
+                              {emailRowFeedback[m.id] && (
+                                <p
+                                  role={emailRowFeedback[m.id].ok ? 'status' : 'alert'}
+                                  style={{
+                                    fontSize: 12.5,
+                                    marginTop: 6,
+                                    color: emailRowFeedback[m.id].ok
+                                      ? 'var(--soc-pixel-green)'
+                                      : '#b83b5e',
+                                  }}
+                                >
+                                  {emailRowFeedback[m.id].message}
+                                </p>
+                              )}
                             </div>
                             <div className="admin-row-actions" style={{ flexWrap: 'wrap' }}>
                               {m.status !== 'approved' && (
@@ -710,6 +737,7 @@ export function AdminPage() {
                                       m.role === 'core' ? 'core' : 'member',
                                       m.coreTitle
                                     );
+                                    setApprovalNoticeType(res.ok ? 'success' : 'error');
                                     setApprovalNotice(res.message);
                                     setApprovingId(null);
                                     await refreshAll();
@@ -740,15 +768,30 @@ export function AdminPage() {
                                 <button
                                   type="button"
                                   className="completion-btn"
+                                  disabled={sendingEmailId === m.id}
                                   onClick={async () => {
+                                    setSendingEmailId(m.id);
+                                    setEmailRowFeedback((prev) => {
+                                      const next = { ...prev };
+                                      delete next[m.id];
+                                      return next;
+                                    });
                                     const res =
                                       await clubDataService.sendApprovalConfirmationEmail(
                                         m.email
                                       );
+                                    setSendingEmailId(null);
+                                    setApprovalNoticeType(res.ok ? 'success' : 'error');
                                     setApprovalNotice(res.message);
+                                    setEmailRowFeedback((prev) => ({
+                                      ...prev,
+                                      [m.id]: { ok: res.ok, message: res.message },
+                                    }));
                                   }}
                                 >
-                                  Send Confirmation Email
+                                  {sendingEmailId === m.id
+                                    ? 'Sending...'
+                                    : 'Send Confirmation Email'}
                                 </button>
                               )}
                               {m.role !== 'admin' && (

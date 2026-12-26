@@ -1,0 +1,31 @@
+<!--
+  Supabase Auth Email Template: Magic Link (sent on Admin Approval & "Send Confirmation Email")
+  Subject: Welcome to FET AI Club — Your Membership Has Been Approved!
+  Paste into: Supabase Dashboard -> Authentication -> Emails -> Templates -> Magic Link
+-->
+<div style="font-family: Arial, Helvetica, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #ffffff; color: #1c1026; border: 1px solid #e6dcef; border-radius: 10px;">
+  <h2 style="margin: 0 0 12px; color: #3d0c5c;">Welcome to the FET Artificial Intelligence Club!</h2>
+  <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6;">
+    Great news — <strong>the club administrator has approved your membership request!</strong>
+  </p>
+  <p style="margin: 0 0 16px; font-size: 15px; line-height: 1.6;">
+    Your account is now active. Click the button below to go straight to your Member Portal:
+  </p>
+  <p style="margin: 20px 0;">
+    <a href="{{ .ConfirmationURL }}" style="display: inline-block; padding: 12px 22px; background: #3d0c5c; color: #ffffff; text-decoration: none; font-weight: bold; border-radius: 6px;">
+      Open Member Portal
+    </a>
+  </p>
+  <p style="margin: 16px 0 8px; font-size: 14px; line-height: 1.6; color: #4a3a58;">
+    As an approved member, you can now:
+  </p>
+  <ul style="margin: 0 0 16px; padding-left: 20px; font-size: 14px; line-height: 1.6; color: #4a3a58;">
+    <li>Sign in anytime with your email and password at <strong>fet-ai-club.web.app/portal/</strong></li>
+    <li>Scan session QR codes (or enter a session ID) to log attendance and earn badges</li>
+    <li>Join live Quiz Arena rounds and climb the monthly &amp; global leaderboards</li>
+    <li>Access FET AI Club tutorials, workshops, and research labs</li>
+  </ul>
+  <p style="margin: 0; font-size: 12px; color: #7b6b88;">
+    See you at our next session! — FET AI Club Core Team, University of Buea
+  </p>
+</div>
