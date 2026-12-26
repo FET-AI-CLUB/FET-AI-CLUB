@@ -43,28 +43,33 @@ function getDefaultPosition(btnWidth: number, btnHeight: number): Position {
   );
 }
 
-/** Clean, minimal chat bubble icon — no sparkles, orbits, or robot clichés. */
-function FetAiChatIcon({ size = 22 }: { size?: number }) {
+function FetAiOrbIcon({ size = 26 }: { size?: number }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 36 36"
       fill="none"
       aria-hidden="true"
     >
-      <path
-        d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7A2.5 2.5 0 0 1 16.5 16H11l-4.2 3.3c-.45.35-1.1.03-1.1-.54V16H7.5A2.5 2.5 0 0 1 5 13.5v-7Z"
+      <ellipse
+        cx="18"
+        cy="18"
+        rx="15"
+        ry="7.5"
+        transform="rotate(-24 18 18)"
         stroke="currentColor"
-        strokeWidth="1.9"
+        strokeWidth="2.1"
+      />
+      <path
+        d="M11 26L18 9L25 26"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <path
-        d="M8.5 9h7M8.5 12h4.5"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
+      <circle cx="18" cy="20.5" r="2.2" fill="currentColor" />
+      <circle cx="29.5" cy="9.5" r="2.5" fill="#7be0c3" />
     </svg>
   );
 }
@@ -310,7 +315,7 @@ export function FetAiBotWidget() {
           <header className="fet-ai-header">
             <div className="fet-ai-header__id">
               <span className="fet-ai-avatar">
-                <FetAiChatIcon size={20} />
+                <FetAiOrbIcon size={22} />
               </span>
               <div>
                 <div className="fet-ai-title">FET AI</div>
@@ -432,7 +437,7 @@ export function FetAiBotWidget() {
         aria-expanded={open}
         title="Click to chat · Drag to move"
       >
-        <FetAiChatIcon size={21} />
+        <FetAiOrbIcon size={24} />
         <span className="fet-ai-launcher__label">FET AI</span>
       </button>
     </div>
