@@ -203,7 +203,7 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
     id: 'qset-ai-ethics',
     title: 'AI Safety, Evals & Engineering',
     topic: 'Reliable Systems',
-    description: 'Evaluations, quantisation, and FET AI Club safety principles.',
+    description: 'Evaluations, quantisation, and reliable ML engineering practices.',
     questions: [
       {
         id: 'e1',
@@ -228,15 +228,15 @@ export const INITIAL_QUIZ_SETS: QuizSet[] = [
       },
       {
         id: 'e3',
-        prompt: 'Which is one of FET AI Club’s core safety principles?',
+        prompt: 'What is the most reliable way to catch silent regressions when tuning a machine learning pipeline?',
         options: [
           'Always hide model failures from users',
-          'Never use AI to impersonate a human',
+          'Track metrics on a fixed held-out evaluation set after every change',
           'Deploy first and evaluate next semester',
-          'Prefer proprietary black boxes over testing',
+          'Prefer unverified demos over testing',
         ],
         correctIndex: 1,
-        explanation: 'Transparency about AI systems and human authorship is foundational.',
+        explanation: 'A fixed held-out evaluation suite makes model comparisons objective and repeatable.',
         timeLimitSeconds: 15,
       },
       {

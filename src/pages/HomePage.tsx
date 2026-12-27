@@ -85,7 +85,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="campus-strip" aria-label="University of Buea, FET and FETSA">
+        <div className="campus-strip" aria-label="University of Buea and FET">
           {INSTITUTION_SEALS.map((seal) => (
             <span key={seal.id} className="campus-strip__item" title={seal.name}>
               <span className="campus-strip__logo">
@@ -188,7 +188,7 @@ export function HomePage() {
           <Link to="/about-us/">
             <div>
               <h3>About Us</h3>
-              <p>Our goals, ethical principles and the students leading the club.</p>
+              <p>Who we are, how we build and the students leading the club.</p>
             </div>
             <ArrowRightIcon />
           </Link>

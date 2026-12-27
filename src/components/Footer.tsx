@@ -43,7 +43,7 @@ export function Footer() {
               </Link>
             </div>
 
-            <div className="footer__seals-block" aria-label="University of Buea, FET and FETSA">
+            <div className="footer__seals-block" aria-label="University of Buea and FET">
               <div className="footer__seals-row">
                 {INSTITUTION_SEALS.map((seal) => (
                   <div key={seal.id} className="footer__seal-card" title={seal.name}>
@@ -147,11 +147,6 @@ export function Footer() {
                 <li className="footer__item">
                   <Link className="footer__link-item" to="/about-us/#core-team">
                     Core Team
-                  </Link>
-                </li>
-                <li className="footer__item">
-                  <Link className="footer__link-item" to="/about-us/#principles">
-                    Club Principles
                   </Link>
                 </li>
                 <li className="footer__item">

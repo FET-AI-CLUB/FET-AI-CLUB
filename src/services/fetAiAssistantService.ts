@@ -2,7 +2,6 @@ import {
   ARCHIVE_YEARS,
   BADGE_TIERS,
   CLUB_INFO,
-  CLUB_PRINCIPLES,
   LAB_DOMAINS,
   type BlogPost,
   type ClubEvent,
@@ -100,20 +99,18 @@ function buildSystemContext(snapshot: ClubSnapshot, currentPath: string): string
   ).join('\n');
 
   return [
-    `You are FET AI, the helpful, friendly official assistant for ${CLUB_INFO.fullName} at the ${CLUB_INFO.faculty}, ${CLUB_INFO.school} (affiliated with ${CLUB_INFO.association}).`,
+    `You are FET AI, the helpful, friendly official assistant for ${CLUB_INFO.fullName} at the ${CLUB_INFO.faculty}, ${CLUB_INFO.school}.`,
     `Current page the visitor is viewing: ${currentPath}`,
     `Always answer concisely and accurately using ONLY the club context below. Never invent private member details, passwords, or QR secret tokens. Never expose internal database or backend implementation details.`,
     ``,
     `CLUB OVERVIEW:`,
     `- Name: ${CLUB_INFO.fullName} (${CLUB_INFO.shortName})`,
     `- University & Faculty: ${CLUB_INFO.school} · ${CLUB_INFO.faculty}`,
-    `- Student Association: ${CLUB_INFO.association}`,
     `- Primary Focus: ${CLUB_INFO.primaryFocus} (from supervised/unsupervised ML, regression, trees, and PyTorch deep learning to real-world engineering & edge ML)`,
     `- Tagline: ${CLUB_INFO.tagline}`,
     `- Contact Email: ${CLUB_INFO.email}`,
     `- GitHub: ${CLUB_INFO.githubUrl}`,
     `- LinkedIn: ${CLUB_INFO.linkedinUrl}`,
-    `- Principles: ${CLUB_PRINCIPLES.join('; ')}`,
     ``,
     `SITE NAVIGATION ROUTES:`,
     `- Home: /`,
@@ -286,10 +283,9 @@ function answerFromKnowledge(query: string, snapshot: ClubSnapshot, currentPath:
     };
   }
 
-  if (/(principle|value|ethic|rule|mission|about|what is|who are|fetsa|buea|faculty|focus|machine learning)/.test(q)) {
-    const rules = CLUB_PRINCIPLES.map((p) => `• ${p}`).join('\n');
+  if (/(value|mission|about|what is|who are|buea|faculty|focus|machine learning)/.test(q)) {
     return {
-      text: `**${CLUB_INFO.fullName}** (${CLUB_INFO.school} · ${CLUB_INFO.faculty} · ${CLUB_INFO.association})\n*${CLUB_INFO.tagline}*\n\nOur workshops and research tracks center on Machine Learning — from statistical foundations and regression to neural networks and applied engineering systems.\n\n**Our Core Principles:**\n${rules}`,
+      text: `**${CLUB_INFO.fullName}** (${CLUB_INFO.school} · ${CLUB_INFO.faculty})\n*${CLUB_INFO.tagline}*\n\nOur workshops and project squads center on Machine Learning — from statistical foundations and regression to neural networks and applied engineering systems.`,
       links: [
         { label: 'About Us', to: '/about-us/' },
         { label: 'ML Tutorials', to: '/our-initiatives/tutorials/' },
@@ -299,7 +295,7 @@ function answerFromKnowledge(query: string, snapshot: ClubSnapshot, currentPath:
 
   if (/(dark|light|theme|color|mode|navigate|page|menu|find|lost|help|what can you)/.test(q)) {
     return {
-      text: `You're currently on **\`${currentPath}\`**. Here are the main areas of the app:\n\n• **Home** — overview & quick links\n• **About Us** — mission, principles & Core Team\n• **Initiatives** — Tutorials, FET Labs, Events & Journal Club\n• **Quiz Arena** — live multiplayer quizzes\n• **Join & Connect** — apply for membership\n• **Member Portal** — sign in, QR check-in, badges & standings\n\nYou can also switch between light and dark mode using the theme toggle in the top bar.`,
+      text: `You're currently on **\`${currentPath}\`**. Here are the main areas of the app:\n\n• **Home** — overview & quick links\n• **About Us** — who we are & Core Team\n• **Initiatives** — Tutorials, FET Labs, Events & Journal Club\n• **Quiz Arena** — live multiplayer quizzes\n• **Join & Connect** — apply for membership\n• **Member Portal** — sign in, QR check-in, badges & standings\n\nYou can also switch between light and dark mode using the theme toggle in the top bar.`,
       links: [
         { label: 'Home', to: '/' },
         { label: 'Initiatives', to: '/our-initiatives/' },

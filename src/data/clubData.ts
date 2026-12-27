@@ -144,7 +144,6 @@ export const CLUB_INFO = {
   fullName: 'FET Artificial Intelligence Club',
   school: 'University of Buea',
   faculty: 'Faculty of Engineering & Technology (FET)',
-  association: 'FET Students Association (FETSA)',
   primaryFocus: 'Machine Learning & Applied AI',
   tagline:
     'Where curious minds at FET engineer intelligent systems — from mathematical foundations to open-source impact.',
@@ -640,17 +639,6 @@ export const INITIAL_SESSIONS: SessionSeed[] = [
     active: true,
     createdAt: '2026-11-12T17:30:00Z',
   },
-];
-
-export const CLUB_PRINCIPLES: string[] = [
-  'Never Build for Lethality',
-  'Never Use AI to Impersonate a Human',
-  'Defend Human Creativity',
-  'Welcome Every Student',
-  'Ask Anything, Help Anyone',
-  'Build, Don’t Regurgitate',
-  'Question the Hype',
-  'No AI Slop',
 ];
 
 export const BLOG_POSTS: BlogPost[] = [

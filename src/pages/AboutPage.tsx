@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ArrowRightIcon, ClubEmblem } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import {
-  CLUB_PRINCIPLES,
   CORE_TEAM_SEED,
   INSTITUTION_SEALS,
   type CoreTeamMember,
@@ -31,24 +30,24 @@ export function AboutPage() {
           <div style={{ marginBottom: 16 }}>
             <ClubEmblem width={72} />
           </div>
-          <h1>About Us</h1>
+          <h1>Who We Are</h1>
           <p>
-            A student community at the <strong>Faculty of Engineering &amp; Technology (FET)</strong>,{' '}
-            <strong>University of Buea</strong> — under <strong>FETSA</strong> — focused on
-            learning, researching, and building <strong>Machine Learning</strong> &amp; applied AI
-            responsibly.
+            An independent, student-run engineering collective at the{' '}
+            <strong>Faculty of Engineering &amp; Technology (FET), University of Buea</strong>. We
+            turn lectures in maths, code, and hardware into working machine learning projects,
+            hands-on labs, and weekly technical meetups.
           </p>
           <div className="society-actions">
             <Link className="society-button" to="/connect/">
-              Join FET AI Club <ArrowRightIcon />
+              Apply to join <ArrowRightIcon />
             </Link>
-            <Link className="society-button society-button--secondary" to="/portal/">
-              Member Portal <ArrowRightIcon />
-            </Link>
+            <a className="society-button society-button--secondary" href="#core-team">
+              Meet the Core Team <ArrowRightIcon />
+            </a>
           </div>
 
-          <div className="campus-strip campus-strip--left" aria-label="Official University & Student Association seals">
-            {INSTITUTION_SEALS.map((seal) => (
+          <div className="campus-strip campus-strip--left" aria-label="University of Buea and FET">
+            {INSTITUTION_SEALS.filter((seal) => seal.id !== 'fetsa').map((seal) => (
               <span key={seal.id} className="campus-strip__item">
                 <span className="campus-strip__logo">
                   <img src={seal.src} alt={seal.alt} width={28} height={28} />
@@ -100,18 +99,6 @@ export function AboutPage() {
             </p>
           </article>
         </div>
-      </section>
-
-      <section className="society-section" id="principles">
-        <div className="society-section__intro">
-          <h2>Safe and ethical AI</h2>
-          <p>The eight engineering principles we stand by.</p>
-        </div>
-        <ol className="society-principles">
-          {CLUB_PRINCIPLES.map((principle) => (
-            <li key={principle}>{principle}</li>
-          ))}
-        </ol>
       </section>
 
       <section className="society-section" id="core-team">
