@@ -10,6 +10,8 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 
 const ALLOWED_ORIGINS = [
+  'https://fet-ai-club.tech',
+  'https://www.fet-ai-club.tech',
   'https://fet-ai-club.web.app',
   'https://fet-ai-club.firebaseapp.com',
   'http://localhost:5173',
