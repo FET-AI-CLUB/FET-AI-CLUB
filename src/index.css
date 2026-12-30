@@ -3899,3 +3899,183 @@ html[data-theme='dark'] .tier-badge--diamond {
     grid-column: span 1;
   }
 }
+
+/* =========================================================
+   Blog Star Reviews & Team Analytics
+   ========================================================= */
+.blog-entry__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.blog-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.blog-star-filled {
+  color: #f59e0b;
+}
+
+.blog-star-empty {
+  color: var(--soc-muted);
+  opacity: 0.45;
+}
+
+.blog-rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--soc-ink);
+  background: var(--soc-surface);
+  border: 1px solid var(--soc-border);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.blog-rating-pill--muted {
+  color: var(--soc-muted);
+}
+
+.blog-rating-pill__count {
+  color: var(--soc-muted);
+  font-size: 12.5px;
+}
+
+.blog-reviews-section {
+  margin-top: 40px;
+  padding-top: 28px;
+  border-top: 1px solid var(--soc-border);
+}
+
+.blog-reviews-section h2 {
+  font-size: 22px;
+  margin: 0 0 14px;
+}
+
+.blog-review-form {
+  background: var(--soc-surface);
+  border: 1px solid var(--soc-border);
+  border-radius: 10px;
+  padding: 18px;
+}
+
+.blog-star-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.blog-star-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 28px;
+  line-height: 1;
+  padding: 2px 4px;
+  color: var(--soc-muted);
+  opacity: 0.45;
+  transition: transform 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.blog-star-btn:hover,
+.blog-star-btn--active {
+  color: #f59e0b;
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.blog-star-picker__label {
+  margin-left: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--soc-muted);
+}
+
+.blog-review-form__grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 14px;
+}
+
+@media (max-width: 720px) {
+  .blog-review-form__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.blog-reviews-list {
+  margin-top: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.blog-reviews-list h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
+.blog-review-card {
+  background: var(--soc-surface);
+  border: 1px solid var(--soc-border);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.blog-review-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.blog-review-card__author {
+  font-weight: 600;
+  font-size: 14.5px;
+}
+
+.blog-review-card__comment {
+  margin: 8px 0 6px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--soc-ink);
+}
+
+.blog-review-card__date {
+  font-size: 12px;
+  color: var(--soc-muted);
+}
+
+.blog-analytics-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.blog-analytics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.blog-analytics-table th,
+.blog-analytics-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--soc-border);
+  text-align: left;
+}
+
+.blog-analytics-table th {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--soc-muted);
+  font-weight: 600;
+}

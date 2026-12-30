@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { AdminDonationsTab } from '../components/AdminDonationsTab';
 import { AdminQuizTab } from '../components/AdminQuizTab';
 import { BadgePill } from '../components/BadgePill';
+import { BlogAnalyticsPanel } from '../components/BlogAnalyticsPanel';
 import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import { QrCodeSvg } from '../components/QrCodeSvg';
-import type { CoreTeamMember } from '../data/clubData';
+import type { BlogPost, CoreTeamMember } from '../data/clubData';
 import { Link } from '../router/Router';
 import {
   clubDataService,
@@ -17,7 +18,7 @@ import {
   type MembershipRequest,
 } from '../services/clubDataService';
 
-type AdminTab = 'members' | 'attendance' | 'core-team' | 'quizzes' | 'donations';
+type AdminTab = 'members' | 'attendance' | 'core-team' | 'blog-analytics' | 'quizzes' | 'donations';
 
 export function AdminPage() {
   const [loading, setLoading] = useState(true);
@@ -39,6 +40,7 @@ export function AdminPage() {
   >({});
   const [attendanceCounts, setAttendanceCounts] = useState<Record<string, number>>({});
   const [coreTeam, setCoreTeam] = useState<CoreTeamMember[]>([]);
+  const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
   const [sessions, setSessions] = useState<ClubSession[]>([]);
   const [activeSessionAttendees, setActiveSessionAttendees] = useState<AttendanceRecord[]>([]);
 
@@ -79,18 +81,20 @@ export function AdminPage() {
   const backendReady = clubDataService.isBackendConnected();
 
   const refreshAll = async () => {
-    const [mList, reqList, counts, ct, sess] = await Promise.all([
+    const [mList, reqList, counts, ct, sess, blogs] = await Promise.all([
       clubDataService.getAllMembersForAdmin(),
       clubDataService.getMembershipRequestsForAdmin(),
       clubDataService.getAllMemberAttendanceCountsForAdmin(),
       clubDataService.getCoreTeam(),
       clubDataService.getSessions(),
+      clubDataService.getBlogPosts(),
     ]);
     setMembers(mList);
     setMembershipRequests(reqList);
     setAttendanceCounts(counts);
     setCoreTeam(ct);
     setSessions(sess);
+    setBlogPosts(blogs);
     const targetId = selectedSessionId || sess[0]?.id || '';
     if (targetId) {
       setSelectedSessionId(targetId);
@@ -361,6 +365,15 @@ export function AdminPage() {
                   onClick={() => setTab('core-team')}
                 >
                   Core Team Facilitators ({coreTeam.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'blog-analytics'}
+                  className={`filter-pill${tab === 'blog-analytics' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('blog-analytics')}
+                >
+                  Blog Analytics
                 </button>
                 <button
                   type="button"
@@ -1370,7 +1383,10 @@ export function AdminPage() {
               </div>
             )}
 
-            {/* TAB 4: LIVE QUIZ HOST */}
+            {/* TAB 4: BLOG ANALYTICS */}
+            {tab === 'blog-analytics' && <BlogAnalyticsPanel posts={blogPosts} />}
+
+            {/* TAB 5: LIVE QUIZ HOST */}
             {tab === 'quizzes' && <AdminQuizTab />}
 
             {/* TAB 5: PRIVATE DONATIONS & CONTRIBUTIONS */}

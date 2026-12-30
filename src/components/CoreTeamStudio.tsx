@@ -7,6 +7,7 @@ import {
   type ClubSession,
 } from '../services/clubDataService';
 import { AdminQuizTab } from './AdminQuizTab';
+import { BlogAnalyticsPanel } from './BlogAnalyticsPanel';
 import { ArrowRightIcon } from './Icons';
 import { QrCodeSvg } from './QrCodeSvg';
 
@@ -249,7 +250,9 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
 
       {/* STUDIO TAB 1: BLOG */}
       {studioTab === 'blog' && (
-        <div className="connect-grid" style={{ marginTop: 24 }}>
+        <>
+          <BlogAnalyticsPanel posts={posts} />
+          <div className="connect-grid" style={{ marginTop: 24 }}>
           <form className="portal-card" onSubmit={(e) => void handlePublishBlog(e)}>
             <h3>Publish New Blog Article</h3>
             {blogNotice && (
@@ -335,6 +338,7 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
             </ul>
           </div>
         </div>
+        </>
       )}
 
       {/* STUDIO TAB 2: TUTORIALS */}
