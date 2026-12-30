@@ -157,6 +157,14 @@ export const CLUB_INFO = {
   },
 };
 
+export const DONATION_INFO = {
+  phoneLocal: '698 285 019',
+  phoneInternational: '+237 698 285 019',
+  phoneRaw: '698285019',
+  accountName: 'DJOUKO KOUMBO SCHELSEA SOLYNE',
+  country: 'Cameroon',
+};
+
 export const INSTITUTION_SEALS = [
   {
     id: 'ub',

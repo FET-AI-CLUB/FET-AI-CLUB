@@ -8,6 +8,7 @@ import { AdminPage } from './pages/AdminPage';
 import { ArchiveYearPage } from './pages/ArchiveYearPage';
 import { BlogPage } from './pages/BlogPage';
 import { ConnectPage } from './pages/ConnectPage';
+import { DonatePage } from './pages/DonatePage';
 import { FetLabsPage } from './pages/FetLabsPage';
 import { HomePage } from './pages/HomePage';
 import { InitiativesPage } from './pages/InitiativesPage';
@@ -52,7 +53,9 @@ function AppRoutes() {
     } else if (pathname === '/our-initiatives/journal-club/') {
       document.title = `Journal Club | ${base}`;
     } else if (pathname === '/connect/') document.title = `Join & Connect | ${base}`;
-    else if (pathname === '/portal/' || pathname === '/checkin/') {
+    else if (pathname === '/donate/' || pathname === '/contribute/') {
+      document.title = `Support & Contribute | ${base}`;
+    } else if (pathname === '/portal/' || pathname === '/checkin/') {
       document.title = `Member Portal | ${base}`;
     } else if (pathname === '/admin/') document.title = `Admin Console | ${base}`;
     else if (pathname === '/quiz/') document.title = `Quiz Arena | ${base}`;
@@ -72,6 +75,7 @@ function AppRoutes() {
     if (pathname === '/our-initiatives/opportunities/') return <OpportunitiesPage />;
     if (pathname === '/our-initiatives/journal-club/') return <JournalClubPage />;
     if (pathname === '/connect/') return <ConnectPage />;
+    if (pathname === '/donate/' || pathname === '/contribute/') return <DonatePage />;
     if (pathname === '/portal/' || pathname === '/checkin/') return <MemberPortalPage />;
     if (pathname === '/admin/') return <AdminPage />;
     if (pathname === '/quiz/') return <QuizArenaPage />;

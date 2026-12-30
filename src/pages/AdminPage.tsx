@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { AdminDonationsTab } from '../components/AdminDonationsTab';
 import { AdminQuizTab } from '../components/AdminQuizTab';
 import { BadgePill } from '../components/BadgePill';
 import { ArrowRightIcon } from '../components/Icons';
@@ -16,7 +17,7 @@ import {
   type MembershipRequest,
 } from '../services/clubDataService';
 
-type AdminTab = 'members' | 'attendance' | 'core-team' | 'quizzes';
+type AdminTab = 'members' | 'attendance' | 'core-team' | 'quizzes' | 'donations';
 
 export function AdminPage() {
   const [loading, setLoading] = useState(true);
@@ -369,6 +370,15 @@ export function AdminPage() {
                   onClick={() => setTab('quizzes')}
                 >
                   Quiz Games (Host)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'donations'}
+                  className={`filter-pill${tab === 'donations' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('donations')}
+                >
+                  Donations (Private)
                 </button>
               </div>
 
@@ -1362,6 +1372,9 @@ export function AdminPage() {
 
             {/* TAB 4: LIVE QUIZ HOST */}
             {tab === 'quizzes' && <AdminQuizTab />}
+
+            {/* TAB 5: PRIVATE DONATIONS & CONTRIBUTIONS */}
+            {tab === 'donations' && <AdminDonationsTab />}
           </div>
         )}
       </section>

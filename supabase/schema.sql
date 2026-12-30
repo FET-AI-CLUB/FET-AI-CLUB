@@ -1324,3 +1324,117 @@ begin
   alter publication supabase_realtime add table public.quiz_answers;
 exception when duplicate_object then null;
 end $$;
+
+-- -----------------------------------------------------------------------------
+-- 6. PRIVATE DONATIONS & CONTRIBUTIONS (Admin-only reads; public pledge RPC)
+-- -----------------------------------------------------------------------------
+create table if not exists public.donations (
+  id uuid primary key default gen_random_uuid(),
+  donor_name text not null,
+  email text,
+  phone text,
+  amount numeric(12,2) not null default 0 check (amount >= 0),
+  currency text not null default 'XAF' check (currency in ('XAF', 'USD', 'EUR', 'GBP')),
+  method text not null default 'orange_money' check (
+    method in ('fapshi', 'mtn_momo', 'orange_money', 'international_remit', 'in_kind', 'other')
+  ),
+  contribution_type text not null default 'monetary' check (
+    contribution_type in ('monetary', 'equipment', 'sponsorship', 'code_content')
+  ),
+  transaction_ref text,
+  external_id text unique,
+  message text,
+  status text not null default 'pending' check (status in ('pending', 'verified', 'declined')),
+  created_at timestamptz not null default now(),
+  verified_at timestamptz
+);
+
+create index if not exists idx_donations_status_created on public.donations (status, created_at desc);
+
+alter table public.donations enable row level security;
+
+drop policy if exists "Admins select all donations" on public.donations;
+create policy "Admins select all donations"
+  on public.donations for select
+  to authenticated
+  using (private.is_admin());
+
+drop policy if exists "Admins update donations" on public.donations;
+create policy "Admins update donations"
+  on public.donations for update
+  to authenticated
+  using (private.is_admin())
+  with check (private.is_admin());
+
+drop policy if exists "Admins delete donations" on public.donations;
+create policy "Admins delete donations"
+  on public.donations for delete
+  to authenticated
+  using (private.is_admin());
+
+create or replace function public.submit_donation_pledge(
+  p_donor_name text,
+  p_email text default null,
+  p_phone text default null,
+  p_amount numeric default 0,
+  p_currency text default 'XAF',
+  p_method text default 'orange_money',
+  p_contribution_type text default 'monetary',
+  p_transaction_ref text default null,
+  p_message text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text := left(trim(coalesce(p_donor_name, '')), 120);
+  v_email text := nullif(left(lower(trim(coalesce(p_email, ''))), 160), '');
+  v_phone text := nullif(left(trim(coalesce(p_phone, '')), 40), '');
+  v_amount numeric := greatest(0, coalesce(p_amount, 0));
+  v_currency text := upper(trim(coalesce(p_currency, 'XAF')));
+  v_method text := lower(trim(coalesce(p_method, 'orange_money')));
+  v_type text := lower(trim(coalesce(p_contribution_type, 'monetary')));
+  v_ref text := nullif(left(trim(coalesce(p_transaction_ref, '')), 120), '');
+  v_msg text := nullif(left(trim(coalesce(p_message, '')), 1000), '');
+  v_id uuid;
+begin
+  if length(v_name) < 2 then
+    return jsonb_build_object('ok', false, 'message', 'Please enter your name (or "Anonymous").');
+  end if;
+
+  if v_currency not in ('XAF', 'USD', 'EUR', 'GBP') then
+    v_currency := 'XAF';
+  end if;
+
+  if v_method not in ('fapshi', 'mtn_momo', 'orange_money', 'international_remit', 'in_kind', 'other') then
+    v_method := 'other';
+  end if;
+
+  if v_type not in ('monetary', 'equipment', 'sponsorship', 'code_content') then
+    v_type := 'monetary';
+  end if;
+
+  if v_type = 'monetary' and v_amount <= 0 then
+    return jsonb_build_object('ok', false, 'message', 'Please enter a valid contribution amount.');
+  end if;
+
+  insert into public.donations (
+    donor_name, email, phone, amount, currency, method, contribution_type, transaction_ref, message, status
+  )
+  values (
+    v_name, v_email, v_phone, v_amount, v_currency, v_method, v_type, v_ref, v_msg, 'pending'
+  )
+  returning id into v_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', v_id,
+    'message', 'Thank you! Your contribution has been logged privately for our treasurer to verify.'
+  );
+end;
+$$;
+
+revoke all on function public.submit_donation_pledge(text, text, text, numeric, text, text, text, text, text) from public;
+grant execute on function public.submit_donation_pledge(text, text, text, numeric, text, text, text, text, text) to anon, authenticated;

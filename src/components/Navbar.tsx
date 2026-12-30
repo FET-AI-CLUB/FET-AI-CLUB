@@ -107,6 +107,7 @@ const QUICK_JUMP_ITEMS = [
   { label: 'Events & Opportunities', path: '/our-initiatives/opportunities/', section: 'Community' },
   { label: 'Live Quiz Arena', path: '/quiz/', section: 'Interactive' },
   { label: 'Join the Club (Registration)', path: '/connect/', section: 'Account' },
+  { label: 'Donate & Contribute', path: '/donate/', section: 'Support' },
   { label: 'Member Portal & QR Check-in', path: '/portal/', section: 'Account' },
   { label: 'Engineering Blog', path: '/blog/', section: 'Stories' },
 ];
@@ -121,6 +122,7 @@ function getContextSlug(pathname: string): string {
   if (pathname.startsWith('/our-initiatives/')) return 'initiatives';
   if (pathname.startsWith('/learn/tutorials/')) return 'lesson';
   if (pathname.startsWith('/connect/')) return 'join';
+  if (pathname.startsWith('/donate/') || pathname.startsWith('/contribute/')) return 'support';
   if (pathname.startsWith('/portal/') || pathname.startsWith('/checkin/')) return 'portal';
   if (pathname.startsWith('/quiz/')) return 'quiz-arena';
   if (pathname.startsWith('/blog/')) return 'blog';

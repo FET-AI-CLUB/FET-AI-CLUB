@@ -36,10 +36,10 @@ export function Footer() {
 
             <div className="footer__cta-row">
               <Link className="footer__cta-btn footer__cta-btn--primary" to="/connect/">
-                Join ML Track <ArrowRightIcon />
+                Join Club <ArrowRightIcon />
               </Link>
-              <Link className="footer__cta-btn" to="/portal/">
-                Member Portal
+              <Link className="footer__cta-btn" to="/donate/">
+                Donate &amp; Support
               </Link>
             </div>
 
@@ -152,6 +152,11 @@ export function Footer() {
                 <li className="footer__item">
                   <Link className="footer__link-item" to="/blog/">
                     Engineering Blog
+                  </Link>
+                </li>
+                <li className="footer__item">
+                  <Link className="footer__link-item" to="/donate/">
+                    Donate &amp; Contribute
                   </Link>
                 </li>
               </ul>
