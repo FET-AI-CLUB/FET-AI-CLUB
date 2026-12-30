@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { FetAiBotWidget } from './components/FetAiBotWidget';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { AboutPage } from './pages/AboutPage';
 import { AdminPage } from './pages/AdminPage';
 import { ArchiveYearPage } from './pages/ArchiveYearPage';
@@ -93,11 +94,12 @@ function AppRoutes() {
       <a className="skip-to-content" href="#main-content">
         Skip to main content
       </a>
-      <Navbar theme={theme} onToggleTheme={toggleTheme} />
+      <Navbar />
       <div id="main-content" className="main-wrapper">
         {renderPage()}
       </div>
       <Footer />
+      <ThemeSwitcher theme={theme} onToggle={toggleTheme} />
       <FetAiBotWidget />
     </div>
   );

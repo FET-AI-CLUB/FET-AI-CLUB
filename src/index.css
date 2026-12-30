@@ -230,6 +230,93 @@ html[data-theme='dark'] .club-logo-img--light {
   background: var(--soc-surface);
 }
 
+/* ================= FLOATING THEME SWITCHER (BOTTOM-LEFT) ================= */
+.theme-dock {
+  position: fixed;
+  left: 18px;
+  bottom: 22px;
+  z-index: 145;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--soc-line);
+  background: var(--soc-bg);
+  color: var(--soc-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(24, 12, 38, 0.16);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease,
+    background-color 180ms ease;
+}
+
+.theme-dock:hover {
+  border-color: var(--soc-accent);
+  box-shadow: 0 14px 30px rgba(24, 12, 38, 0.24);
+  transform: translateY(-1px);
+}
+
+.theme-dock__track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--soc-surface);
+  border: 1px solid var(--soc-line);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+.theme-dock--dark .theme-dock__track {
+  background: #3d0c5c;
+  border-color: rgba(225, 199, 244, 0.45);
+}
+
+.theme-dock__thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--soc-accent);
+  color: var(--soc-accent-ink);
+  display: grid;
+  place-items: center;
+  transform: translateX(0);
+  transition: transform 200ms ease, background-color 200ms ease, color 200ms ease;
+}
+
+.theme-dock--dark .theme-dock__thumb {
+  transform: translateX(16px);
+  background: #e1c7f4;
+  color: #28163b;
+}
+
+.theme-dock__icon {
+  display: block;
+}
+
+.theme-dock__label {
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  .theme-dock {
+    left: 14px;
+    bottom: 18px;
+    padding: 5px;
+  }
+
+  .theme-dock__label {
+    display: none;
+  }
+}
+
 .navbar__toggle {
   display: none;
   align-items: center;

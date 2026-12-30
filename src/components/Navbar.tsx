@@ -1,11 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from '../router/Router';
-import { CloseIcon, MenuIcon, MoonIcon, NavbarLogoMark, SunIcon } from './Icons';
-
-interface NavbarProps {
-  theme: 'light' | 'dark';
-  onToggleTheme: () => void;
-}
+import { CloseIcon, MenuIcon, NavbarLogoMark } from './Icons';
 
 const NAV_ITEMS = [
   { label: 'Home', to: '/' },
@@ -18,7 +13,7 @@ const NAV_ITEMS = [
   { label: 'Blog', to: '/blog/' },
 ];
 
-export function Navbar({ theme, onToggleTheme }: NavbarProps) {
+export function Navbar() {
   const { pathname } = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -71,17 +66,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
             ))}
           </div>
 
-          <div className="navbar__items--right">
-            <button
-              type="button"
-              className="theme-toggle"
-              onClick={onToggleTheme}
-              title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-              aria-label={`Switch between dark and light mode (currently ${theme} mode)`}
-            >
-              {theme === 'light' ? <SunIcon /> : <MoonIcon />}
-            </button>
-          </div>
+          <div className="navbar__items--right" />
         </div>
       </nav>
 
