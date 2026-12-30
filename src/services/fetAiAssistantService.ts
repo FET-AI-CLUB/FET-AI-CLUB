@@ -99,7 +99,7 @@ function buildSystemContext(snapshot: ClubSnapshot, currentPath: string): string
   ).join('\n');
 
   return [
-    `You are FET AI, the helpful, friendly official assistant for ${CLUB_INFO.fullName} at the ${CLUB_INFO.faculty}, ${CLUB_INFO.school}.`,
+    `You are Sigma, the helpful, friendly official AI assistant for ${CLUB_INFO.fullName} at the ${CLUB_INFO.faculty}, ${CLUB_INFO.school}.`,
     `Current page the visitor is viewing: ${currentPath}`,
     `Always answer concisely and accurately using ONLY the club context below. Never invent private member details, passwords, or QR secret tokens. Never expose internal database or backend implementation details.`,
     ``,
@@ -173,7 +173,7 @@ function answerFromKnowledge(query: string, snapshot: ClubSnapshot, currentPath:
 
   if (/\b(hi|hello|hey|good morning|good afternoon|good evening|yo|sup)\b/.test(q) && q.length < 35) {
     return {
-      text: `Hello! I'm **FET AI**, your guide to the **${CLUB_INFO.fullName}**.\n\nAsk me about upcoming event dates, how to join, the Core Team, QR attendance & badges, Live Quiz Arena rules, tutorials, FET Research Labs, or where to find anything in the app.`,
+      text: `Hello! I'm **Sigma**, your guide to the **${CLUB_INFO.fullName}**.\n\nAsk me about upcoming event dates, how to join, the Core Team, QR attendance & badges, Live Quiz Arena rules, tutorials, FET Research Labs, or where to find anything in the app.`,
       links: [
         { label: 'Events & Dates', to: '/our-initiatives/opportunities/' },
         { label: 'Join the Club', to: '/connect/' },

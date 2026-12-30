@@ -15,12 +15,32 @@ import {
 } from '../services/fetAiAssistantService';
 
 const POS_STORAGE_KEY = 'fet-ai-launcher-pos';
+const SIZE_STORAGE_KEY = 'sigma-panel-size';
 const EDGE_MARGIN = 14;
+const PANEL_GAP = 10;
 const DRAG_THRESHOLD_PX = 6;
+const DEFAULT_PANEL_SIZE = { width: 356, height: 430 };
+const EXPANDED_PANEL_SIZE = { width: 460, height: 560 };
+const MIN_PANEL_SIZE = { width: 290, height: 280 };
+const MAX_PANEL_SIZE = { width: 620, height: 740 };
 
 interface Position {
   x: number;
   y: number;
+}
+
+interface PanelSize {
+  width: number;
+  height: number;
+}
+
+function clampSize(size: PanelSize, maxW = MAX_PANEL_SIZE.width, maxH = MAX_PANEL_SIZE.height): PanelSize {
+  const safeMaxW = Math.max(MIN_PANEL_SIZE.width, Math.min(MAX_PANEL_SIZE.width, maxW));
+  const safeMaxH = Math.max(MIN_PANEL_SIZE.height, Math.min(MAX_PANEL_SIZE.height, maxH));
+  return {
+    width: Math.round(Math.min(Math.max(MIN_PANEL_SIZE.width, size.width), safeMaxW)),
+    height: Math.round(Math.min(Math.max(MIN_PANEL_SIZE.height, size.height), safeMaxH)),
+  };
 }
 
 function clampPosition(pos: Position, btnWidth: number, btnHeight: number): Position {
@@ -110,7 +130,7 @@ function FormattedBotText({ text }: { text: string }) {
 const WELCOME_MESSAGE: FetAiMessage = {
   id: 'welcome',
   role: 'assistant',
-  text: "Hi! I'm **FET AI** — your guide to the **FET Artificial Intelligence Club**.\nAsk me about upcoming dates, activities, joining the club, QR attendance & badges, Live Quiz Arena, Core Team, tutorials, or navigating the app.",
+  text: "Hi! I'm **Sigma** — the AI assistant for the **FET Artificial Intelligence Club**.\nAsk me about upcoming dates, activities, joining the club, QR attendance & badges, Live Quiz Arena, Core Team, tutorials, or navigating the app.",
   links: [
     { label: 'Events & Dates', to: '/our-initiatives/opportunities/' },
     { label: 'Join the Club', to: '/connect/' },
@@ -124,11 +144,36 @@ export function FetAiBotWidget() {
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [resizing, setResizing] = useState(false);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
   const [messages, setMessages] = useState<FetAiMessage[]>([WELCOME_MESSAGE]);
 
   const launcherRef = useRef<HTMLButtonElement | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const [panelSize, setPanelSize] = useState<PanelSize>(() => {
+    if (typeof window === 'undefined') return DEFAULT_PANEL_SIZE;
+    try {
+      const saved = localStorage.getItem(SIZE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<PanelSize>;
+        if (typeof parsed.width === 'number' && typeof parsed.height === 'number') {
+          return clampSize(
+            { width: parsed.width, height: parsed.height },
+            window.innerWidth - EDGE_MARGIN * 2,
+            window.innerHeight - 96
+          );
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_PANEL_SIZE;
+  });
 
   const [pos, setPos] = useState<Position>(() => {
     if (typeof window === 'undefined') return { x: 22, y: 22 };
@@ -137,13 +182,13 @@ export function FetAiBotWidget() {
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<Position>;
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          return clampPosition({ x: parsed.x, y: parsed.y }, 112, 48);
+          return clampPosition({ x: parsed.x, y: parsed.y }, 104, 48);
         }
       }
     } catch {
       // Ignore storage errors
     }
-    return getDefaultPosition(112, 48);
+    return getDefaultPosition(104, 48);
   });
 
   const dragStateRef = useRef<{
@@ -155,11 +200,22 @@ export function FetAiBotWidget() {
     moved: boolean;
   } | null>(null);
 
+  const resizeStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startW: number;
+    startH: number;
+    dirX: 1 | -1;
+    dirY: 1 | -1;
+  } | null>(null);
+
   const syncClamp = useCallback((candidate?: Position) => {
     const rect = launcherRef.current?.getBoundingClientRect();
-    const w = rect?.width || 112;
+    const w = rect?.width || 104;
     const h = rect?.height || 48;
     setPos((prev) => clampPosition(candidate ?? prev, w, h));
+    setViewport({ w: window.innerWidth, h: window.innerHeight });
   }, []);
 
   useEffect(() => {
@@ -176,6 +232,14 @@ export function FetAiBotWidget() {
       // Ignore storage errors
     }
   }, [pos]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIZE_STORAGE_KEY, JSON.stringify(panelSize));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [panelSize]);
 
   useEffect(() => {
     if (!open) return;
@@ -241,28 +305,98 @@ export function FetAiBotWidget() {
     setDragging(false);
   };
 
-  // Position chat panel smartly so it stays on screen regardless of where the icon is dragged
-  const getPanelStyle = () => {
-    if (typeof window === 'undefined') return {};
-    const isBottomHalf = pos.y > window.innerHeight * 0.45;
-    const isRightHalf = pos.x > window.innerWidth * 0.45;
-    const btnRect = launcherRef.current?.getBoundingClientRect();
-    const btnH = btnRect?.height || 48;
-    const btnW = btnRect?.width || 56;
+  // Choose whichever vertical side has more room so the panel header is ALWAYS visible on desktop
+  const btnH = 48;
+  const btnW = open ? 52 : 104;
+  const spaceAbove = pos.y - PANEL_GAP - EDGE_MARGIN;
+  const spaceBelow = viewport.h - (pos.y + btnH) - PANEL_GAP - EDGE_MARGIN;
+  const openUpward = spaceAbove >= spaceBelow || spaceAbove >= 360;
+  const isRightHalf = pos.x > viewport.w * 0.45;
+  const isMobile = viewport.w <= 640;
 
-    const style: Record<string, string | number> = {};
-    if (isRightHalf) {
-      style.right = Math.max(EDGE_MARGIN, window.innerWidth - (pos.x + btnW));
-    } else {
-      style.left = Math.max(EDGE_MARGIN, pos.x);
-    }
-    if (isBottomHalf) {
-      style.bottom = Math.max(EDGE_MARGIN, window.innerHeight - pos.y + 10);
-    } else {
-      style.top = Math.max(EDGE_MARGIN, pos.y + btnH + 10);
-    }
-    return style;
+  const availableH = Math.max(MIN_PANEL_SIZE.height, openUpward ? spaceAbove : spaceBelow);
+  const availableW = Math.max(MIN_PANEL_SIZE.width, viewport.w - EDGE_MARGIN * 2);
+
+  const clampedPanel = isMobile
+    ? { width: viewport.w - 24, height: Math.min(Math.round(viewport.h * 0.72), 480) }
+    : clampSize(panelSize, availableW, availableH);
+
+  const panelStyle: Record<string, string | number> = isMobile
+    ? {
+        left: 12,
+        right: 12,
+        bottom: Math.min(Math.max(76, viewport.h - pos.y + 8), Math.max(76, viewport.h - clampedPanel.height - EDGE_MARGIN)),
+        width: 'auto',
+        height: clampedPanel.height,
+        maxHeight: Math.max(240, viewport.h - 90),
+      }
+    : {
+        width: clampedPanel.width,
+        height: clampedPanel.height,
+        maxWidth: availableW,
+        maxHeight: Math.max(MIN_PANEL_SIZE.height, viewport.h - EDGE_MARGIN * 2),
+        ...(isRightHalf
+          ? { right: Math.max(EDGE_MARGIN, viewport.w - (pos.x + btnW)) }
+          : { left: Math.max(EDGE_MARGIN, pos.x) }),
+        ...(openUpward
+          ? {
+              bottom: Math.min(
+                Math.max(EDGE_MARGIN, viewport.h - pos.y + PANEL_GAP),
+                Math.max(EDGE_MARGIN, viewport.h - clampedPanel.height - EDGE_MARGIN)
+              ),
+            }
+          : {
+              top: Math.min(
+                Math.max(EDGE_MARGIN, pos.y + btnH + PANEL_GAP),
+                Math.max(EDGE_MARGIN, viewport.h - clampedPanel.height - EDGE_MARGIN)
+              ),
+            }),
+      };
+
+  const handleResizePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    resizeStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: clampedPanel.width,
+      startH: clampedPanel.height,
+      dirX: isRightHalf ? -1 : 1,
+      dirY: openUpward ? -1 : 1,
+    };
+    setResizing(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
+
+  const handleResizePointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const rs = resizeStateRef.current;
+    if (!rs || rs.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = (e.clientX - rs.startX) * rs.dirX;
+    const dy = (e.clientY - rs.startY) * rs.dirY;
+    setPanelSize(clampSize({ width: rs.startW + dx, height: rs.startH + dy }, availableW, availableH));
+  };
+
+  const handleResizePointerUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const rs = resizeStateRef.current;
+    if (!rs || rs.pointerId !== e.pointerId) return;
+    resizeStateRef.current = null;
+    setResizing(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const isExpanded = clampedPanel.width >= 430 || clampedPanel.height >= 520;
+  const toggleExpandSize = () => {
+    const target = isExpanded ? DEFAULT_PANEL_SIZE : EXPANDED_PANEL_SIZE;
+    setPanelSize(clampSize(target, availableW, availableH));
+  };
+
+  const resizeCornerClass = `fet-ai-resize-handle ${openUpward ? 'is-top' : 'is-bottom'} ${
+    isRightHalf ? 'is-left' : 'is-right'
+  }`;
 
   const sendPrompt = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -306,23 +440,47 @@ export function FetAiBotWidget() {
     <div className="fet-ai-root">
       {open && (
         <section
-          className="fet-ai-panel"
-          style={getPanelStyle()}
+          className={`fet-ai-panel ${resizing ? 'fet-ai-panel--resizing' : ''}`}
+          style={panelStyle}
           role="dialog"
           aria-modal="false"
-          aria-label="FET AI Club Assistant"
+          aria-label="Sigma — FET AI Club Assistant"
         >
+          {!isMobile && (
+            <button
+              type="button"
+              className={resizeCornerClass}
+              onPointerDown={handleResizePointerDown}
+              onPointerMove={handleResizePointerMove}
+              onPointerUp={handleResizePointerUp}
+              onPointerCancel={handleResizePointerUp}
+              aria-label="Drag to resize Sigma chat window"
+              title="Drag to resize"
+            />
+          )}
+
           <header className="fet-ai-header">
             <div className="fet-ai-header__id">
               <span className="fet-ai-avatar">
                 <FetAiOrbIcon size={22} />
               </span>
               <div>
-                <div className="fet-ai-title">FET AI</div>
-                <div className="fet-ai-subtitle">Club guide &amp; navigator</div>
+                <div className="fet-ai-title">Sigma</div>
+                <div className="fet-ai-subtitle">FET AI Club · Guide</div>
               </div>
             </div>
             <div className="fet-ai-header__actions">
+              {!isMobile && (
+                <button
+                  type="button"
+                  className="fet-ai-icon-btn"
+                  onClick={toggleExpandSize}
+                  title={isExpanded ? 'Compact window' : 'Expand window'}
+                  aria-label={isExpanded ? 'Compact Sigma window' : 'Expand Sigma window'}
+                >
+                  {isExpanded ? '⤡' : '⤢'}
+                </button>
+              )}
               <button
                 type="button"
                 className="fet-ai-icon-btn"
@@ -336,8 +494,8 @@ export function FetAiBotWidget() {
                 type="button"
                 className="fet-ai-icon-btn"
                 onClick={() => setOpen(false)}
-                title="Close FET AI"
-                aria-label="Close FET AI"
+                title="Close Sigma"
+                aria-label="Close Sigma"
               >
                 ×
               </button>
@@ -408,8 +566,8 @@ export function FetAiBotWidget() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about events, joining, quizzes..."
-              aria-label="Message FET AI"
+              placeholder="Ask Sigma about events, joining, quizzes..."
+              aria-label="Message Sigma"
               maxLength={400}
             />
             <button
@@ -433,12 +591,12 @@ export function FetAiBotWidget() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
-        aria-label={open ? 'Close FET AI assistant (drag to move)' : 'Open FET AI assistant (drag to move)'}
+        aria-label={open ? 'Close Sigma assistant (drag to move)' : 'Open Sigma assistant (drag to move)'}
         aria-expanded={open}
-        title="Click to chat · Drag to move"
+        title="Click to chat with Sigma · Drag to move"
       >
         <FetAiOrbIcon size={24} />
-        <span className="fet-ai-launcher__label">FET AI</span>
+        <span className="fet-ai-launcher__label">Sigma</span>
       </button>
     </div>
   );

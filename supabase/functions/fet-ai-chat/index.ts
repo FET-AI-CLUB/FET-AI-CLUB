@@ -124,7 +124,7 @@ serve(async (req) => {
         {
           text:
             String(body.systemContext ?? '').slice(0, 12000) ||
-            'You are FET AI, the official assistant for the FET Artificial Intelligence Club (University of Buea). Keep replies concise, helpful, and accurate.',
+            'You are Sigma, the official AI assistant for the FET Artificial Intelligence Club (University of Buea). Keep replies concise, helpful, and accurate.',
         },
       ],
     };
