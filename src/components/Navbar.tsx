@@ -27,8 +27,9 @@ const NAV_TABS: NavTabItem[] = [
     to: '/',
     icon: (
       <svg {...iconProps}>
-        <path d="M4 19.5V5.5A1.5 1.5 0 0 1 5.5 4H18a2 2 0 0 1 2 2v13.5" />
-        <path d="M4 19.5h16M8 8h8M8 12h6" />
+        <path d="M3 10.5 12 3l9 7.5" />
+        <path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
+        <path d="M9.5 21v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6" />
       </svg>
     ),
   },

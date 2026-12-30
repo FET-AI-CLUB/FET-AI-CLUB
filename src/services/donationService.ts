@@ -81,7 +81,7 @@ export const donationService = {
       return {
         ok: false,
         notConfigured: true,
-        message: 'Online checkout is temporarily unavailable. Please use the direct transfer option below.',
+        message: 'Online checkout is temporarily unavailable. Please try again shortly.',
       };
     }
 
@@ -125,13 +125,13 @@ export const donationService = {
         notConfigured: Boolean(data.notConfigured || res.status === 404 || res.status === 503),
         message:
           data.message ||
-          'Online checkout is temporarily unavailable. You can send directly to the club number below.',
+          'Online checkout is temporarily unavailable. Please try again shortly.',
       };
     } catch {
       return {
         ok: false,
         notConfigured: true,
-        message: 'Could not start online checkout right now. Please use direct transfer below.',
+        message: 'Could not start online checkout right now. Please try again shortly.',
       };
     }
   },

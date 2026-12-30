@@ -95,7 +95,7 @@ serve(async (req) => {
         ok: false,
         notConfigured: true,
         message:
-          'Online Mobile Money checkout is temporarily unavailable. Please use the direct transfer details on this page.',
+          'Online Mobile Money checkout is temporarily unavailable. Please try again shortly.',
       }),
       { status: 503, headers }
     );
@@ -210,7 +210,7 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({
           ok: false,
-          message: 'Unable to start payment right now. Please try again or use direct transfer.',
+          message: 'Unable to start payment right now. Please try again in a moment.',
         }),
         { status: 502, headers }
       );
