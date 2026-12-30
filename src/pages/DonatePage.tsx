@@ -1,12 +1,11 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowRightIcon, ExternalLinkIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
-import { CLUB_INFO, DONATION_INFO } from '../data/clubData';
+import { CLUB_INFO } from '../data/clubData';
 import { useLocation } from '../router/Router';
 import {
   donationService,
   type ContributionType,
-  type DonationMethod,
 } from '../services/donationService';
 
 type DonateTab = 'cameroon' | 'international' | 'contribute';
@@ -16,29 +15,27 @@ const PRESET_XAF = [1000, 2500, 5000, 10000, 25000];
 export function DonatePage() {
   const { search } = useLocation();
   const [tab, setTab] = useState<DonateTab>('cameroon');
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Fapshi checkout state
+  // Cameroon online checkout state (MTN MoMo / Orange Money via backend API)
   const [selectedXaf, setSelectedXaf] = useState<number>(5000);
   const [customXaf, setCustomXaf] = useState('');
-  const [fapshiName, setFapshiName] = useState('');
-  const [fapshiEmail, setFapshiEmail] = useState('');
-  const [fapshiPhone, setFapshiPhone] = useState('');
-  const [fapshiMsg, setFapshiMsg] = useState('');
-  const [fapshiBusy, setFapshiBusy] = useState(false);
-  const [fapshiNotice, setFapshiNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [donorName, setDonorName] = useState('');
+  const [donorEmail, setDonorEmail] = useState('');
+  const [donorPhone, setDonorPhone] = useState('');
+  const [donorMsg, setDonorMsg] = useState('');
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutNotice, setCheckoutNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Receipt / pledge confirmation state
-  const [pledgeName, setPledgeName] = useState('');
-  const [pledgeEmail, setPledgeEmail] = useState('');
-  const [pledgePhone, setPledgePhone] = useState('');
-  const [pledgeAmount, setPledgeAmount] = useState('5000');
-  const [pledgeCurrency, setPledgeCurrency] = useState<'XAF' | 'USD' | 'EUR' | 'GBP'>('XAF');
-  const [pledgeMethod, setPledgeMethod] = useState<DonationMethod>('orange_money');
-  const [pledgeRef, setPledgeRef] = useState('');
-  const [pledgeMessage, setPledgeMessage] = useState('');
-  const [pledgeBusy, setPledgeBusy] = useState(false);
-  const [pledgeNotice, setPledgeNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // International bank / card contribution state
+  const [intlName, setIntlName] = useState('');
+  const [intlEmail, setIntlEmail] = useState('');
+  const [intlAmount, setIntlAmount] = useState('25');
+  const [intlCurrency, setIntlCurrency] = useState<'USD' | 'EUR' | 'GBP' | 'XAF'>('USD');
+  const [intlBankName, setIntlBankName] = useState('');
+  const [intlAccountRef, setIntlAccountRef] = useState('');
+  const [intlMsg, setIntlMsg] = useState('');
+  const [intlBusy, setIntlBusy] = useState(false);
+  const [intlNotice, setIntlNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Non-cash contribution state
   const [contribType, setContribType] = useState<ContributionType>('equipment');
@@ -49,17 +46,17 @@ export function DonatePage() {
   const [contribBusy, setContribBusy] = useState(false);
   const [contribNotice, setContribNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Handle return redirect from Fapshi (?transId=...)
+  // Handle return redirect from payment gateway (?transId=...)
   useEffect(() => {
     const params = new URLSearchParams(search);
     const transId = params.get('transId');
     if (!transId) return;
 
     let active = true;
-    setFapshiNotice({ ok: true, text: 'Verifying your payment...' });
+    setCheckoutNotice({ ok: true, text: 'Verifying your payment...' });
     donationService.verifyFapshiTransaction(transId).then((res) => {
       if (!active) return;
-      setFapshiNotice({
+      setCheckoutNotice({
         ok: res.status === 'verified' || res.ok,
         text: res.message,
       });
@@ -73,66 +70,63 @@ export function DonatePage() {
     ? Math.max(0, Math.round(Number(customXaf) || 0))
     : selectedXaf;
 
-  const copyText = async (value: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      setCopiedKey(null);
-    }
-  };
-
-  const handleFapshiSubmit = async (e: FormEvent) => {
+  const handleLocalDonateSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setFapshiNotice(null);
+    setCheckoutNotice(null);
     if (effectiveAmount < 100) {
-      setFapshiNotice({ ok: false, text: 'Please select or enter at least 100 XAF.' });
+      setCheckoutNotice({ ok: false, text: 'Please select or enter at least 100 XAF.' });
       return;
     }
 
-    setFapshiBusy(true);
+    setCheckoutBusy(true);
     const res = await donationService.initiateFapshiCheckout({
       amount: effectiveAmount,
-      donorName: fapshiName || 'Supporter',
-      email: fapshiEmail,
-      phone: fapshiPhone,
-      message: fapshiMsg,
+      donorName: donorName || 'Supporter',
+      email: donorEmail,
+      phone: donorPhone,
+      message: donorMsg,
     });
-    setFapshiBusy(false);
+    setCheckoutBusy(false);
 
     if (res.ok && res.link) {
       window.location.href = res.link;
       return;
     }
 
-    setFapshiNotice({ ok: false, text: res.message });
+    setCheckoutNotice({ ok: false, text: res.message });
   };
 
-  const handlePledgeSubmit = async (e: FormEvent, defaultMethod: DonationMethod) => {
+  const handleInternationalSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setPledgeNotice(null);
-    setPledgeBusy(true);
+    setIntlNotice(null);
+    setIntlBusy(true);
+
+    const bankDetails = [
+      intlBankName.trim() ? `Bank: ${intlBankName.trim()}` : '',
+      intlAccountRef.trim() ? `Account/Ref: ${intlAccountRef.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
     const res = await donationService.submitPledge({
-      donorName: pledgeName,
-      email: pledgeEmail,
-      phone: pledgePhone,
-      amount: Number(pledgeAmount) || 0,
-      currency: pledgeCurrency,
-      method: defaultMethod === 'international_remit' ? 'international_remit' : pledgeMethod,
+      donorName: intlName,
+      email: intlEmail,
+      amount: Number(intlAmount) || 0,
+      currency: intlCurrency,
+      method: 'international_remit',
       contributionType: 'monetary',
-      transactionRef: pledgeRef,
-      message: pledgeMessage,
+      transactionRef: bankDetails || undefined,
+      message: intlMsg,
     });
-    setPledgeBusy(false);
-    setPledgeNotice({ ok: res.ok, text: res.message });
+    setIntlBusy(false);
+    setIntlNotice({ ok: res.ok, text: res.message });
 
     if (res.ok) {
-      setPledgeName('');
-      setPledgeEmail('');
-      setPledgePhone('');
-      setPledgeRef('');
-      setPledgeMessage('');
+      setIntlName('');
+      setIntlEmail('');
+      setIntlBankName('');
+      setIntlAccountRef('');
+      setIntlMsg('');
     }
   };
 
@@ -205,10 +199,7 @@ export function DonatePage() {
             role="tab"
             aria-selected={tab === 'cameroon'}
             className={`filter-pill${tab === 'cameroon' ? ' filter-pill--active' : ''}`}
-            onClick={() => {
-              setTab('cameroon');
-              setPledgeCurrency('XAF');
-            }}
+            onClick={() => setTab('cameroon')}
           >
             Cameroon (MTN MoMo / Orange Money)
           </button>
@@ -217,12 +208,9 @@ export function DonatePage() {
             role="tab"
             aria-selected={tab === 'international'}
             className={`filter-pill${tab === 'international' ? ' filter-pill--active' : ''}`}
-            onClick={() => {
-              setTab('international');
-              setPledgeCurrency('USD');
-            }}
+            onClick={() => setTab('international')}
           >
-            International (Cards → Mobile Money)
+            International (Bank / Card)
           </button>
           <button
             type="button"
@@ -235,9 +223,9 @@ export function DonatePage() {
           </button>
         </div>
 
-        {/* TAB 1: CAMEROON (FAPSHI + DIRECT RECEIPT) */}
+        {/* TAB 1: CAMEROON (SEAMLESS CHECKOUT) */}
         {tab === 'cameroon' && (
-          <div className="connect-grid" style={{ marginTop: 28 }}>
+          <div style={{ marginTop: 28, maxWidth: 620 }}>
             <div className="portal-card">
               <h3>Donate with MTN MoMo or Orange Money</h3>
               <p style={{ fontSize: 14, marginTop: 6 }}>
@@ -245,19 +233,19 @@ export function DonatePage() {
                 <strong>MTN Mobile Money</strong> or <strong>Orange Money</strong>.
               </p>
 
-              {fapshiNotice && (
+              {checkoutNotice && (
                 <div
                   className={`portal-alert ${
-                    fapshiNotice.ok ? 'portal-alert--success' : 'portal-alert--error'
+                    checkoutNotice.ok ? 'portal-alert--success' : 'portal-alert--error'
                   }`}
-                  role={fapshiNotice.ok ? 'status' : 'alert'}
+                  role={checkoutNotice.ok ? 'status' : 'alert'}
                   style={{ marginTop: 14 }}
                 >
-                  {fapshiNotice.text}
+                  {checkoutNotice.text}
                 </div>
               )}
 
-              <form onSubmit={(e) => void handleFapshiSubmit(e)} style={{ marginTop: 18 }}>
+              <form onSubmit={(e) => void handleLocalDonateSubmit(e)} style={{ marginTop: 18 }}>
                 <div className="tutorial-filter-pills" style={{ marginBottom: 16 }}>
                   {PRESET_XAF.map((amt) => (
                     <button
@@ -277,9 +265,9 @@ export function DonatePage() {
                 </div>
 
                 <div className="form-field">
-                  <label htmlFor="fapshi-custom">Custom amount (XAF, min 100)</label>
+                  <label htmlFor="don-custom">Custom amount (XAF, min 100)</label>
                   <input
-                    id="fapshi-custom"
+                    id="don-custom"
                     type="number"
                     min={100}
                     placeholder={`Selected: ${selectedXaf} XAF`}
@@ -288,265 +276,102 @@ export function DonatePage() {
                   />
                 </div>
                 <div className="form-field">
-                  <label htmlFor="fapshi-name">Your name (or Anonymous)</label>
+                  <label htmlFor="don-name">Your name (or Anonymous)</label>
                   <input
-                    id="fapshi-name"
+                    id="don-name"
                     type="text"
                     required
                     placeholder="e.g. Amina N."
-                    value={fapshiName}
-                    onChange={(e) => setFapshiName(e.target.value)}
+                    value={donorName}
+                    onChange={(e) => setDonorName(e.target.value)}
                   />
                 </div>
                 <div className="form-field">
-                  <label htmlFor="fapshi-email">Email (optional, for receipt)</label>
+                  <label htmlFor="don-email">Email (optional, for receipt)</label>
                   <input
-                    id="fapshi-email"
+                    id="don-email"
                     type="email"
                     placeholder="you@example.com"
-                    value={fapshiEmail}
-                    onChange={(e) => setFapshiEmail(e.target.value)}
+                    value={donorEmail}
+                    onChange={(e) => setDonorEmail(e.target.value)}
                   />
                 </div>
                 <div className="form-field">
-                  <label htmlFor="fapshi-phone">Phone number (optional)</label>
+                  <label htmlFor="don-phone">Phone number</label>
                   <input
-                    id="fapshi-phone"
+                    id="don-phone"
                     type="tel"
+                    required
                     placeholder="e.g. 670 000 000"
-                    value={fapshiPhone}
-                    onChange={(e) => setFapshiPhone(e.target.value)}
+                    value={donorPhone}
+                    onChange={(e) => setDonorPhone(e.target.value)}
                   />
                 </div>
                 <div className="form-field">
-                  <label htmlFor="fapshi-msg">Note (optional)</label>
+                  <label htmlFor="don-msg">Note (optional)</label>
                   <input
-                    id="fapshi-msg"
+                    id="don-msg"
                     type="text"
                     placeholder="e.g. For workshop internet or HackAI"
-                    value={fapshiMsg}
-                    onChange={(e) => setFapshiMsg(e.target.value)}
+                    value={donorMsg}
+                    onChange={(e) => setDonorMsg(e.target.value)}
                   />
                 </div>
 
-                <button type="submit" className="society-button" disabled={fapshiBusy}>
-                  {fapshiBusy
+                <button type="submit" className="society-button" disabled={checkoutBusy}>
+                  {checkoutBusy
                     ? 'Processing...'
                     : `Donate ${effectiveAmount.toLocaleString()} XAF`}{' '}
                   <ArrowRightIcon />
                 </button>
               </form>
             </div>
-
-            <div>
-              <div className="portal-card" style={{ marginBottom: 22 }}>
-                <h3>Direct Mobile / Orange Money Transfer</h3>
-                <p style={{ fontSize: 13.5, marginTop: 6 }}>
-                  Transfer directly from your phone to the official club collection account and
-                  confirm your receipt reference below.
-                </p>
-
-                <div className="portal-modal__details" style={{ marginTop: 14 }}>
-                  <div>
-                    <span>Country</span>
-                    <strong>Cameroon (+237)</strong>
-                  </div>
-                  <div>
-                    <span>Phone Number</span>
-                    <strong>{DONATION_INFO.phoneLocal}</strong>
-                  </div>
-                  <div>
-                    <span>Registered Name</span>
-                    <strong>{DONATION_INFO.accountName}</strong>
-                  </div>
-                </div>
-
-                <div className="address-box" style={{ marginTop: 14 }}>
-                  <code>{DONATION_INFO.phoneInternational}</code>
-                  <button
-                    type="button"
-                    onClick={() => void copyText(DONATION_INFO.phoneLocal, 'phone')}
-                  >
-                    {copiedKey === 'phone' ? 'Copied' : 'Copy number'}
-                  </button>
-                </div>
-                <div className="address-box" style={{ marginTop: 10 }}>
-                  <code>{DONATION_INFO.accountName}</code>
-                  <button
-                    type="button"
-                    onClick={() => void copyText(DONATION_INFO.accountName, 'name')}
-                  >
-                    {copiedKey === 'name' ? 'Copied' : 'Copy name'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="portal-card">
-                <h3>I&apos;ve Sent a Direct Transfer</h3>
-                {pledgeNotice && (
-                  <div
-                    className={`portal-alert ${
-                      pledgeNotice.ok ? 'portal-alert--success' : 'portal-alert--error'
-                    }`}
-                    role={pledgeNotice.ok ? 'status' : 'alert'}
-                    style={{ marginTop: 12 }}
-                  >
-                    {pledgeNotice.text}
-                  </div>
-                )}
-                <form
-                  onSubmit={(e) => void handlePledgeSubmit(e, pledgeMethod)}
-                  style={{ marginTop: 14 }}
-                >
-                  <div className="form-field">
-                    <label htmlFor="pl-name">Your name (or Anonymous)</label>
-                    <input
-                      id="pl-name"
-                      type="text"
-                      required
-                      value={pledgeName}
-                      onChange={(e) => setPledgeName(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="pl-amount">Amount sent (XAF)</label>
-                    <input
-                      id="pl-amount"
-                      type="number"
-                      min={1}
-                      required
-                      value={pledgeAmount}
-                      onChange={(e) => setPledgeAmount(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="pl-method">Network used</label>
-                    <select
-                      id="pl-method"
-                      value={pledgeMethod}
-                      onChange={(e) => setPledgeMethod(e.target.value as DonationMethod)}
-                    >
-                      <option value="orange_money">Orange Money</option>
-                      <option value="mtn_momo">MTN Mobile Money</option>
-                    </select>
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="pl-ref">Transaction ID / SMS reference</label>
-                    <input
-                      id="pl-ref"
-                      type="text"
-                      required
-                      placeholder="From your confirmation SMS"
-                      value={pledgeRef}
-                      onChange={(e) => setPledgeRef(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="pl-msg">Message (optional)</label>
-                    <input
-                      id="pl-msg"
-                      type="text"
-                      value={pledgeMessage}
-                      onChange={(e) => setPledgeMessage(e.target.value)}
-                    />
-                  </div>
-                  <button type="submit" className="society-button" disabled={pledgeBusy}>
-                    {pledgeBusy ? 'Submitting...' : 'Confirm Transfer'} <ArrowRightIcon />
-                  </button>
-                </form>
-              </div>
-            </div>
           </div>
         )}
 
-        {/* TAB 2: INTERNATIONAL -> MOBILE MONEY */}
+        {/* TAB 2: INTERNATIONAL (BANK ACCOUNT DETAILS) */}
         {tab === 'international' && (
-          <div className="connect-grid" style={{ marginTop: 28 }}>
+          <div style={{ marginTop: 28, maxWidth: 620 }}>
             <div className="portal-card">
-              <h3>International Contributions</h3>
-              <p style={{ fontSize: 14, marginTop: 8 }}>
-                Supporters outside Cameroon can contribute via <strong>card or bank transfer</strong>{' '}
-                to our official mobile wallet using any international transfer service supporting
-                Cameroon (XAF).
+              <h3>International Bank / Card Contribution</h3>
+              <p style={{ fontSize: 14, marginTop: 6 }}>
+                Provide your contribution and bank account details below and our system will handle
+                the rest securely.
               </p>
 
-              <div className="portal-modal__details" style={{ marginTop: 16 }}>
-                <div>
-                  <span>Country</span>
-                  <strong>Cameroon (+237)</strong>
-                </div>
-                <div>
-                  <span>Recipient Number</span>
-                  <strong>{DONATION_INFO.phoneInternational}</strong>
-                </div>
-                <div>
-                  <span>Account Name</span>
-                  <strong>{DONATION_INFO.accountName}</strong>
-                </div>
-                <div>
-                  <span>Delivery Method</span>
-                  <strong>Mobile Wallet (XAF)</strong>
-                </div>
-              </div>
-
-              <div className="address-box" style={{ marginTop: 14 }}>
-                <code>{DONATION_INFO.phoneInternational}</code>
-                <button
-                  type="button"
-                  onClick={() => void copyText(DONATION_INFO.phoneInternational, 'intl-phone')}
-                >
-                  {copiedKey === 'intl-phone' ? 'Copied' : 'Copy number'}
-                </button>
-              </div>
-              <div className="address-box" style={{ marginTop: 10 }}>
-                <code>{DONATION_INFO.accountName}</code>
-                <button
-                  type="button"
-                  onClick={() => void copyText(DONATION_INFO.accountName, 'intl-name')}
-                >
-                  {copiedKey === 'intl-name' ? 'Copied' : 'Copy name'}
-                </button>
-              </div>
-            </div>
-
-            <div className="portal-card" style={{ alignSelf: 'start' }}>
-              <h3>Confirm Your Contribution</h3>
-              <p style={{ fontSize: 13.5, marginTop: 6 }}>
-                After completing your transfer, submit your reference below so our team can verify
-                and record it privately.
-              </p>
-              {pledgeNotice && (
+              {intlNotice && (
                 <div
                   className={`portal-alert ${
-                    pledgeNotice.ok ? 'portal-alert--success' : 'portal-alert--error'
+                    intlNotice.ok ? 'portal-alert--success' : 'portal-alert--error'
                   }`}
-                  role={pledgeNotice.ok ? 'status' : 'alert'}
-                  style={{ marginTop: 12 }}
+                  role={intlNotice.ok ? 'status' : 'alert'}
+                  style={{ marginTop: 14 }}
                 >
-                  {pledgeNotice.text}
+                  {intlNotice.text}
                 </div>
               )}
-              <form
-                onSubmit={(e) => void handlePledgeSubmit(e, 'international_remit')}
-                style={{ marginTop: 14 }}
-              >
+
+              <form onSubmit={(e) => void handleInternationalSubmit(e)} style={{ marginTop: 18 }}>
                 <div className="form-field">
-                  <label htmlFor="intl-name">Your name (or Anonymous)</label>
+                  <label htmlFor="intl-name">Account holder name</label>
                   <input
                     id="intl-name"
                     type="text"
                     required
-                    value={pledgeName}
-                    onChange={(e) => setPledgeName(e.target.value)}
+                    placeholder="Full name on your bank account"
+                    value={intlName}
+                    onChange={(e) => setIntlName(e.target.value)}
                   />
                 </div>
                 <div className="form-field">
-                  <label htmlFor="intl-email">Email (optional)</label>
+                  <label htmlFor="intl-email">Email</label>
                   <input
                     id="intl-email"
                     type="email"
-                    value={pledgeEmail}
-                    onChange={(e) => setPledgeEmail(e.target.value)}
+                    required
+                    placeholder="you@example.com"
+                    value={intlEmail}
+                    onChange={(e) => setIntlEmail(e.target.value)}
                   />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 10 }}>
@@ -557,17 +382,17 @@ export function DonatePage() {
                       type="number"
                       min={1}
                       required
-                      value={pledgeAmount}
-                      onChange={(e) => setPledgeAmount(e.target.value)}
+                      value={intlAmount}
+                      onChange={(e) => setIntlAmount(e.target.value)}
                     />
                   </div>
                   <div className="form-field">
                     <label htmlFor="intl-cur">Currency</label>
                     <select
                       id="intl-cur"
-                      value={pledgeCurrency}
+                      value={intlCurrency}
                       onChange={(e) =>
-                        setPledgeCurrency(e.target.value as 'XAF' | 'USD' | 'EUR' | 'GBP')
+                        setIntlCurrency(e.target.value as 'XAF' | 'USD' | 'EUR' | 'GBP')
                       }
                     >
                       <option value="USD">USD</option>
@@ -578,14 +403,25 @@ export function DonatePage() {
                   </div>
                 </div>
                 <div className="form-field">
-                  <label htmlFor="intl-ref">Transfer reference / App used</label>
+                  <label htmlFor="intl-bank">Bank name &amp; country</label>
+                  <input
+                    id="intl-bank"
+                    type="text"
+                    required
+                    placeholder="e.g. Barclays UK / Chase US"
+                    value={intlBankName}
+                    onChange={(e) => setIntlBankName(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="intl-ref">IBAN / Account identifier</label>
                   <input
                     id="intl-ref"
                     type="text"
                     required
-                    placeholder="e.g. Transaction reference ID"
-                    value={pledgeRef}
-                    onChange={(e) => setPledgeRef(e.target.value)}
+                    placeholder="IBAN, routing/account reference"
+                    value={intlAccountRef}
+                    onChange={(e) => setIntlAccountRef(e.target.value)}
                   />
                 </div>
                 <div className="form-field">
@@ -593,12 +429,13 @@ export function DonatePage() {
                   <input
                     id="intl-msg"
                     type="text"
-                    value={pledgeMessage}
-                    onChange={(e) => setPledgeMessage(e.target.value)}
+                    placeholder="Optional note for the club"
+                    value={intlMsg}
+                    onChange={(e) => setIntlMsg(e.target.value)}
                   />
                 </div>
-                <button type="submit" className="society-button" disabled={pledgeBusy}>
-                  {pledgeBusy ? 'Submitting...' : 'Submit Transfer Confirmation'} <ArrowRightIcon />
+                <button type="submit" className="society-button" disabled={intlBusy}>
+                  {intlBusy ? 'Processing...' : 'Proceed with Contribution'} <ArrowRightIcon />
                 </button>
               </form>
             </div>

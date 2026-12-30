@@ -23,7 +23,7 @@ const iconProps = {
 
 const NAV_TABS: NavTabItem[] = [
   {
-    label: 'Overview',
+    label: 'Home',
     to: '/',
     icon: (
       <svg {...iconProps}>
@@ -97,7 +97,7 @@ const NAV_TABS: NavTabItem[] = [
 ];
 
 const QUICK_JUMP_ITEMS = [
-  { label: 'Overview (Home)', path: '/', section: 'Club' },
+  { label: 'Home', path: '/', section: 'Club' },
   { label: 'Who We Are & Core Team', path: '/about-us/', section: 'Club' },
   { label: 'Our Initiatives & FET Labs', path: '/our-initiatives/', section: 'Programs' },
   { label: 'FET Labs — 5 Applied Build Domains', path: '/our-initiatives/fet-labs/', section: 'Programs' },

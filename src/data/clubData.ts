@@ -146,7 +146,7 @@ export const CLUB_INFO = {
   faculty: 'Faculty of Engineering & Technology (FET)',
   primaryFocus: 'Machine Learning & Applied AI',
   tagline:
-    'Where curious minds at FET engineer intelligent systems — from mathematical foundations to open-source impact.',
+    'A home for engineering students who want to truly understand machine learning — and use it to build things that matter.',
   email: 'fetaiclub1@gmail.com',
   githubUrl: 'https://github.com/FET-AI-CLUB',
   linkedinUrl: 'https://www.linkedin.com/company/145418704/',
