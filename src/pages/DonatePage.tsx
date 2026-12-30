@@ -13,29 +13,6 @@ type DonateTab = 'cameroon' | 'international' | 'contribute';
 
 const PRESET_XAF = [1000, 2500, 5000, 10000, 25000];
 
-const REMITTANCE_APPS = [
-  {
-    name: 'Sendwave',
-    detail: 'US, UK, Canada & Europe → Cameroon mobile wallet',
-    url: 'https://www.sendwave.com/',
-  },
-  {
-    name: 'TapTap Send',
-    detail: 'Fast card transfers from abroad straight to Cameroon',
-    url: 'https://www.taptapsend.com/',
-  },
-  {
-    name: 'WorldRemit',
-    detail: 'Visa / Mastercard / bank → Mobile Money in XAF',
-    url: 'https://www.worldremit.com/',
-  },
-  {
-    name: 'Remitly',
-    detail: 'International debit/credit card → Cameroon mobile pickup',
-    url: 'https://www.remitly.com/',
-  },
-];
-
 export function DonatePage() {
   const { search } = useLocation();
   const [tab, setTab] = useState<DonateTab>('cameroon');
@@ -79,7 +56,7 @@ export function DonatePage() {
     if (!transId) return;
 
     let active = true;
-    setFapshiNotice({ ok: true, text: 'Verifying your Fapshi payment...' });
+    setFapshiNotice({ ok: true, text: 'Verifying your payment...' });
     donationService.verifyFapshiTransaction(transId).then((res) => {
       if (!active) return;
       setFapshiNotice({
@@ -233,7 +210,7 @@ export function DonatePage() {
               setPledgeCurrency('XAF');
             }}
           >
-            Cameroon (Fapshi · MoMo / Orange)
+            Cameroon (MTN MoMo / Orange Money)
           </button>
           <button
             type="button"
@@ -262,10 +239,10 @@ export function DonatePage() {
         {tab === 'cameroon' && (
           <div className="connect-grid" style={{ marginTop: 28 }}>
             <div className="portal-card">
-              <h3>Instant Checkout via Fapshi (MTN MoMo &amp; Orange Money)</h3>
+              <h3>Donate with MTN MoMo or Orange Money</h3>
               <p style={{ fontSize: 14, marginTop: 6 }}>
-                Pay securely in XAF using either <strong>MTN Mobile Money</strong> or{' '}
-                <strong>Orange Money</strong>.
+                Enter your details below to complete a secure donation in XAF using{' '}
+                <strong>MTN Mobile Money</strong> or <strong>Orange Money</strong>.
               </p>
 
               {fapshiNotice && (
@@ -354,8 +331,8 @@ export function DonatePage() {
 
                 <button type="submit" className="society-button" disabled={fapshiBusy}>
                   {fapshiBusy
-                    ? 'Starting checkout...'
-                    : `Donate ${effectiveAmount.toLocaleString()} XAF via Fapshi`}{' '}
+                    ? 'Processing...'
+                    : `Donate ${effectiveAmount.toLocaleString()} XAF`}{' '}
                   <ArrowRightIcon />
                 </button>
               </form>
@@ -363,10 +340,10 @@ export function DonatePage() {
 
             <div>
               <div className="portal-card" style={{ marginBottom: 22 }}>
-                <h3>Direct Mobile / Orange Money Transfer (0% Fee)</h3>
+                <h3>Direct Mobile / Orange Money Transfer</h3>
                 <p style={{ fontSize: 13.5, marginTop: 6 }}>
-                  Prefer sending directly from your phone? Transfer to the official club collection
-                  account below and confirm your receipt reference.
+                  Transfer directly from your phone to the official club collection account and
+                  confirm your receipt reference below.
                 </p>
 
                 <div className="portal-modal__details" style={{ marginTop: 14 }}>
@@ -486,11 +463,11 @@ export function DonatePage() {
         {tab === 'international' && (
           <div className="connect-grid" style={{ marginTop: 28 }}>
             <div className="portal-card">
-              <h3>Send from Abroad with Visa / Mastercard → Mobile Money</h3>
+              <h3>International Contributions</h3>
               <p style={{ fontSize: 14, marginTop: 8 }}>
-                Because FET AI Club uses a Cameroon mobile wallet (no bank account yet), diaspora
-                and international supporters can pay by <strong>card or bank transfer</strong> using
-                any remittance app below — funds arrive directly in XAF:
+                Supporters outside Cameroon can contribute via <strong>card or bank transfer</strong>{' '}
+                to our official mobile wallet using any international transfer service supporting
+                Cameroon (XAF).
               </p>
 
               <div className="portal-modal__details" style={{ marginTop: 16 }}>
@@ -503,12 +480,12 @@ export function DonatePage() {
                   <strong>{DONATION_INFO.phoneInternational}</strong>
                 </div>
                 <div>
-                  <span>Exact Name</span>
+                  <span>Account Name</span>
                   <strong>{DONATION_INFO.accountName}</strong>
                 </div>
                 <div>
                   <span>Delivery Method</span>
-                  <strong>Mobile Wallet (Orange Money / Mobile Money)</strong>
+                  <strong>Mobile Wallet (XAF)</strong>
                 </div>
               </div>
 
@@ -521,32 +498,22 @@ export function DonatePage() {
                   {copiedKey === 'intl-phone' ? 'Copied' : 'Copy number'}
                 </button>
               </div>
-
-              <ul className="material-list" style={{ marginTop: 20, marginBottom: 0 }}>
-                {REMITTANCE_APPS.map((app) => (
-                  <li key={app.name} style={{ padding: '12px 0' }}>
-                    <a
-                      href={app.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="material-link"
-                    >
-                      <span>
-                        <strong>{app.name}</strong>
-                        <span className="material-metadata">{app.detail}</span>
-                      </span>
-                      <ExternalLinkIcon size={13} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <div className="address-box" style={{ marginTop: 10 }}>
+                <code>{DONATION_INFO.accountName}</code>
+                <button
+                  type="button"
+                  onClick={() => void copyText(DONATION_INFO.accountName, 'intl-name')}
+                >
+                  {copiedKey === 'intl-name' ? 'Copied' : 'Copy name'}
+                </button>
+              </div>
             </div>
 
             <div className="portal-card" style={{ alignSelf: 'start' }}>
-              <h3>Log Your International Contribution</h3>
+              <h3>Confirm Your Contribution</h3>
               <p style={{ fontSize: 13.5, marginTop: 6 }}>
-                After sending via Sendwave, TapTap Send, WorldRemit, or Remitly, share your
-                reference here so our treasurer can verify and acknowledge it privately.
+                After completing your transfer, submit your reference below so our team can verify
+                and record it privately.
               </p>
               {pledgeNotice && (
                 <div
@@ -616,7 +583,7 @@ export function DonatePage() {
                     id="intl-ref"
                     type="text"
                     required
-                    placeholder="e.g. TapTap Send #123456"
+                    placeholder="e.g. Transaction reference ID"
                     value={pledgeRef}
                     onChange={(e) => setPledgeRef(e.target.value)}
                   />

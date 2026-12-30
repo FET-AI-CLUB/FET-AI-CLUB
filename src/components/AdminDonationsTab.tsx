@@ -6,7 +6,7 @@ import {
 } from '../services/donationService';
 
 const METHOD_LABELS: Record<string, string> = {
-  fapshi: 'Fapshi (MoMo / OM)',
+  fapshi: 'Online (MoMo / OM)',
   mtn_momo: 'MTN MoMo',
   orange_money: 'Orange Money',
   international_remit: 'International → Mobile Money',
@@ -96,7 +96,7 @@ export function AdminDonationsTab() {
           <div>
             <h3>Private Donations &amp; Contributions ({filtered.length})</h3>
             <p style={{ fontSize: 13, marginTop: 4 }}>
-              Visible to administrators only. Verify incoming Fapshi / Mobile Money / Orange Money
+              Visible to administrators only. Verify incoming Mobile Money and Orange Money
               receipts here.
             </p>
           </div>

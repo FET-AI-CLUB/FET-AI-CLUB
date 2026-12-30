@@ -81,7 +81,7 @@ export const donationService = {
       return {
         ok: false,
         notConfigured: true,
-        message: 'Fapshi checkout is not configured yet. Please use direct Mobile / Orange Money transfer below.',
+        message: 'Online checkout is temporarily unavailable. Please use the direct transfer option below.',
       };
     }
 
@@ -116,7 +116,7 @@ export const donationService = {
           ok: true,
           link: data.link,
           transId: data.transId,
-          message: 'Redirecting to Fapshi secure checkout...',
+          message: 'Redirecting to secure payment...',
         };
       }
 
@@ -125,13 +125,13 @@ export const donationService = {
         notConfigured: Boolean(data.notConfigured || res.status === 404 || res.status === 503),
         message:
           data.message ||
-          'Fapshi checkout is temporarily unavailable. You can send directly to the club number below.',
+          'Online checkout is temporarily unavailable. You can send directly to the club number below.',
       };
     } catch {
       return {
         ok: false,
         notConfigured: true,
-        message: 'Could not reach Fapshi checkout right now. Please use direct transfer below.',
+        message: 'Could not start online checkout right now. Please use direct transfer below.',
       };
     }
   },

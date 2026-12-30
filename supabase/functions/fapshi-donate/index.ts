@@ -95,7 +95,7 @@ serve(async (req) => {
         ok: false,
         notConfigured: true,
         message:
-          'Fapshi checkout is almost ready (API keys not added yet). Please use direct Mobile / Orange Money transfer below and submit your receipt reference.',
+          'Online Mobile Money checkout is temporarily unavailable. Please use the direct transfer details on this page.',
       }),
       { status: 503, headers }
     );
@@ -127,7 +127,7 @@ serve(async (req) => {
       const verified = await verifyWithFapshi(baseUrl, apiUser, apiKey, transId);
       if (!verified) {
         return new Response(
-          JSON.stringify({ ok: false, message: 'Could not verify transaction with Fapshi.' }),
+          JSON.stringify({ ok: false, message: 'Could not verify transaction status right now.' }),
           { status: 502, headers }
         );
       }
@@ -145,7 +145,7 @@ serve(async (req) => {
           JSON.stringify({
             ok: true,
             status: 'verified',
-            message: 'Payment confirmed by Fapshi! Thank you for supporting FET AI Club.',
+            message: 'Thank you! Your donation has been confirmed.',
           }),
           { status: 200, headers }
         );
@@ -177,7 +177,7 @@ serve(async (req) => {
 
     if (!Number.isFinite(amount) || amount < 100) {
       return new Response(
-        JSON.stringify({ ok: false, message: 'Minimum Fapshi amount is 100 XAF.' }),
+        JSON.stringify({ ok: false, message: 'Minimum donation amount is 100 XAF.' }),
         { status: 400, headers }
       );
     }
@@ -210,7 +210,7 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({
           ok: false,
-          message: fapshiData.message || `Fapshi could not start checkout (${fapshiRes.status}).`,
+          message: 'Unable to start payment right now. Please try again or use direct transfer.',
         }),
         { status: 502, headers }
       );
