@@ -82,7 +82,7 @@ function FetAiOrbIcon({ size = 26 }: { size?: number }) {
         strokeWidth="2.3"
         strokeLinecap="round"
       />
-      <circle cx="18" cy="4.2" r="2.3" fill="#7be0c3" />
+      <circle cx="18" cy="4.2" r="2.3" fill="#059669" />
       {/* Side receiver ears */}
       <rect x="3" y="16" width="3.5" height="7" rx="1.75" fill="currentColor" />
       <rect x="29.5" y="16" width="3.5" height="7" rx="1.75" fill="currentColor" />
@@ -490,7 +490,7 @@ export function FetAiBotWidget() {
           <header className="fet-ai-header">
             <div className="fet-ai-header__id">
               <span className="fet-ai-avatar">
-                <FetAiOrbIcon size={22} />
+                <FetAiOrbIcon size={24} />
               </span>
               <div>
                 <div className="fet-ai-title">Sigma</div>
@@ -623,7 +623,7 @@ export function FetAiBotWidget() {
         aria-expanded={open}
         title="Click to chat with Sigma · Drag to move"
       >
-        <FetAiOrbIcon size={24} />
+        <FetAiOrbIcon size={34} />
         <span className="fet-ai-launcher__label">Sigma</span>
       </button>
     </div>

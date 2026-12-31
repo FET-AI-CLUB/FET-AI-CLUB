@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowRightIcon, ClubEmblem } from '../components/Icons';
+import { ArrowRightIcon, ClubEmblem, ExternalLinkIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import { CLUB_INFO, INSTITUTION_SEALS } from '../data/clubData';
 import { Link } from '../router/Router';
 import { clubDataService } from '../services/clubDataService';
+
+const LINKEDIN_HIGHLIGHT_URL =
+  'https://www.linkedin.com/posts/fet-ai-club-university-of-buea_buildingai-safety-governance-activity-7536351526819352577-3Vep';
 
 const TERM_TRACKS = [
   {
@@ -11,7 +14,7 @@ const TERM_TRACKS = [
     label: 'Weekly ML Labs',
     title: 'Hands-on Machine Learning & AI Sessions',
     detail:
-      'Thursdays at 17:30 · Build regression & classification baselines, neural networks from scratch, and applied ML pipelines in live guided notebooks.',
+      'Every Wednesday at 1:00 PM · FET Building (BFF Hall 2). Build Python/NumPy foundations, regression & classification baselines, and applied ML pipelines live together.',
     ctaLabel: 'Open ML tutorials',
     to: '/our-initiatives/tutorials/',
   },
@@ -35,10 +38,80 @@ const TERM_TRACKS = [
   },
 ] as const;
 
+interface GalleryItem {
+  src: string;
+  title: string;
+  caption: string;
+  tag: string;
+  href?: string;
+}
+
+const COMMUNITY_GALLERY: GalleryItem[] = [
+  {
+    src: '/gallery/kwifon-group-photo.jpg',
+    title: 'Building AI Safety & Governance',
+    caption:
+      'FET AI Club members with the Kwifon AI Safety team at the University of Buea after a joint session on safe, accountable AI.',
+    tag: 'AI Safety · Kwifon',
+    href: LINKEDIN_HIGHLIGHT_URL,
+  },
+  {
+    src: '/gallery/kwifon-session-speakers.jpg',
+    title: 'Kwifon Guest Facilitators',
+    caption:
+      'Speakers sharing practical perspectives on AI safety, governance, and opportunities for African student researchers.',
+    tag: 'Guest Session',
+    href: LINKEDIN_HIGHLIGHT_URL,
+  },
+  {
+    src: '/gallery/numpy-workshop-presenter.jpg',
+    title: 'Live NumPy & Python Lab',
+    caption:
+      'Walking through array operations and scientific computing live on the projector during our hands-on weekly workshop.',
+    tag: 'Hands-on Lab',
+  },
+  {
+    src: '/gallery/hands-on-coding-room.jpg',
+    title: 'Code Together, Build Together',
+    caption:
+      'Engineering students writing and debugging Python & ML code side by side with peer facilitators at FET.',
+    tag: 'Workshop',
+  },
+  {
+    src: '/gallery/session-audience.jpg',
+    title: 'Engaged FET Community',
+    caption:
+      'Packed hall of curious students from across the Faculty of Engineering & Technology learning and asking sharp questions.',
+    tag: 'Campus Meetup',
+  },
+  {
+    src: '/gallery/peer-mentoring-session.jpg',
+    title: 'Peer Mentoring on Campus',
+    caption:
+      'One-on-one support and live explanations so beginners with no prior AI experience can catch up fast.',
+    tag: 'Mentorship',
+  },
+  {
+    src: '/gallery/guest-speaker-lukong.jpg',
+    title: 'Guest Speaker · Engr Lukong Isaac',
+    caption:
+      'Software Engineer (10+ years experience, FET Alumnus 2011 Batch) — Wednesday, 2 December 2026 at 1:00 PM, BFF Hall 2.',
+    tag: 'Tech Talk',
+  },
+  {
+    src: '/gallery/first-meeting-flyer.jpg',
+    title: 'First General Meeting',
+    caption:
+      'Launch meetup on Wednesday, 18th November 2026 at 1:00 PM — open to all FET students, no prior AI experience required.',
+    tag: 'Milestone',
+  },
+];
+
 export function HomePage() {
   const [activeTrack, setActiveTrack] = useState<'labs' | 'research' | 'hack'>('labs');
   const [completedCount, setCompletedCount] = useState(0);
   const [totalTutorials, setTotalTutorials] = useState(4);
+  const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -64,6 +137,10 @@ export function HomePage() {
         <span className="society-emblem-wrap">
           <ClubEmblem width={118} />
         </span>
+        <div className="home-live-pill">
+          <span className="home-live-pill__dot" aria-hidden="true" />
+          Every Wednesday · 1:00 PM · FET BFF Hall 2
+        </div>
         <h1>
           FET Artificial
           <br />
@@ -71,41 +148,37 @@ export function HomePage() {
         </h1>
         <p>{CLUB_INFO.tagline}</p>
         <div className="society-actions">
-          <Link className="society-button" to="/our-initiatives/tutorials/">
-            Explore tutorials &amp; notes <ArrowRightIcon />
+          <Link className="society-button" to="/connect/">
+            Join the club <ArrowRightIcon />
           </Link>
           <Link
             className="society-button society-button--secondary"
-            to="/our-initiatives/opportunities/"
+            to="/our-initiatives/tutorials/"
           >
-            Events &amp; opportunities <ArrowRightIcon />
+            Explore tutorials <ArrowRightIcon />
           </Link>
-          <Link className="society-text-link" to="/connect/">
-            Join the club <ArrowRightIcon />
+          <Link className="society-text-link" to="/our-initiatives/opportunities/">
+            Events &amp; schedule <ArrowRightIcon />
           </Link>
         </div>
 
-        <div className="campus-strip" aria-label="University of Buea and FET">
+        <div className="campus-strip" aria-label="Partners and Institutions">
           {INSTITUTION_SEALS.map((seal) => (
-            <span key={seal.id} className="campus-strip__item" title={seal.name}>
+            <Link
+              key={seal.id}
+              to="/partners/"
+              className="campus-strip__item"
+              title={seal.name}
+              style={{ textDecoration: 'none' }}
+            >
               <span className="campus-strip__logo">
                 <img src={seal.src} alt={seal.alt} width={26} height={26} />
               </span>
               <span>{seal.abbr}</span>
-            </span>
+            </Link>
           ))}
         </div>
       </header>
-
-      <section className="society-quote society-section" aria-label="Club motto">
-        <blockquote>
-          <p>{CLUB_INFO.quote.text}</p>
-          <footer>
-            {CLUB_INFO.quote.author}
-            <span>{CLUB_INFO.quote.role}</span>
-          </footer>
-        </blockquote>
-      </section>
 
       <section className="society-section pulse-strip" aria-label="Active this term at FET">
         <div className="pulse-metrics">
@@ -118,8 +191,8 @@ export function HomePage() {
             <div className="pulse-metric__label">Interactive tutorial decks</div>
           </div>
           <div className="pulse-metric pulse-metric--cobalt">
-            <div className="pulse-metric__value">Weekly</div>
-            <div className="pulse-metric__label">Campus build &amp; paper labs</div>
+            <div className="pulse-metric__value">Wed 1 PM</div>
+            <div className="pulse-metric__label">Weekly campus labs</div>
           </div>
           <div className="pulse-metric">
             <div className="pulse-metric__value">
@@ -158,6 +231,70 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Featured Community Moments (Python Cameroon-inspired energetic community proof) */}
+      <section className="society-section home-gallery-section" aria-labelledby="gallery-title">
+        <div className="home-gallery-head">
+          <div>
+            <h2 id="gallery-title">Inside FET AI Club</h2>
+            <p>
+              Real sessions, workshops, guest talks, and our joint AI safety event with{' '}
+              <Link to="/partners/" style={{ textDecoration: 'underline' }}>
+                Kwifon
+              </Link>{' '}
+              at the University of Buea.
+            </p>
+          </div>
+          <a
+            href={LINKEDIN_HIGHLIGHT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="society-text-link"
+          >
+            View LinkedIn post <ExternalLinkIcon />
+          </a>
+        </div>
+
+        <div className="home-gallery-grid">
+          {COMMUNITY_GALLERY.map((item) => (
+            <figure key={item.src} className="home-gallery-card">
+              <button
+                type="button"
+                className="home-gallery-card__media"
+                onClick={() => setLightboxItem(item)}
+                aria-label={`Open photo: ${item.title}`}
+              >
+                <img src={item.src} alt={item.caption} loading="lazy" />
+                <span className="home-gallery-card__tag">{item.tag}</span>
+              </button>
+              <figcaption className="home-gallery-card__body">
+                <h3>{item.title}</h3>
+                <p>{item.caption}</p>
+                {item.href && (
+                  <a
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="home-gallery-card__link"
+                  >
+                    Read post on LinkedIn <ExternalLinkIcon />
+                  </a>
+                )}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section className="society-quote society-section" aria-label="Club motto">
+        <blockquote>
+          <p>{CLUB_INFO.quote.text}</p>
+          <footer>
+            {CLUB_INFO.quote.author}
+            <span>{CLUB_INFO.quote.role}</span>
+          </footer>
+        </blockquote>
+      </section>
+
       <nav
         className="society-section society-home-directory"
         aria-labelledby="home-directory-title"
@@ -185,10 +322,10 @@ export function HomePage() {
             </div>
             <ArrowRightIcon />
           </Link>
-          <Link to="/about-us/">
+          <Link to="/partners/">
             <div>
-              <h3>About Us</h3>
-              <p>Who we are, how we build and the students leading the club.</p>
+              <h3>Partners &amp; Ecosystem</h3>
+              <p>Meet Kwifon, UB, FET, and FETSA collaborating with our student community.</p>
             </div>
             <ArrowRightIcon />
           </Link>
@@ -207,6 +344,32 @@ export function HomePage() {
           Explore FET Labs <ArrowRightIcon />
         </Link>
       </aside>
+
+      {lightboxItem && (
+        <div
+          className="home-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxItem.title}
+          onClick={() => setLightboxItem(null)}
+        >
+          <div className="home-lightbox__content" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="home-lightbox__close"
+              onClick={() => setLightboxItem(null)}
+              aria-label="Close photo preview"
+            >
+              ×
+            </button>
+            <img src={lightboxItem.src} alt={lightboxItem.caption} />
+            <div className="home-lightbox__caption">
+              <h3>{lightboxItem.title}</h3>
+              <p>{lightboxItem.caption}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
