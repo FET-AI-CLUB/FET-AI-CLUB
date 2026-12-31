@@ -82,7 +82,7 @@ function FetAiOrbIcon({ size = 26 }: { size?: number }) {
         strokeWidth="2.3"
         strokeLinecap="round"
       />
-      <circle cx="18" cy="4.2" r="2.3" fill="#059669" />
+      <circle cx="18" cy="4.2" r="2.3" fill="#7be0c3" />
       {/* Side receiver ears */}
       <rect x="3" y="16" width="3.5" height="7" rx="1.75" fill="currentColor" />
       <rect x="29.5" y="16" width="3.5" height="7" rx="1.75" fill="currentColor" />

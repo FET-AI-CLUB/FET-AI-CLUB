@@ -14,7 +14,7 @@ const TERM_TRACKS = [
     label: 'Weekly ML Labs',
     title: 'Hands-on Machine Learning & AI Sessions',
     detail:
-      'Every Wednesday at 1:00 PM · FET Building (BFF Hall 2). Build Python/NumPy foundations, regression & classification baselines, and applied ML pipelines live together.',
+      'Build Python & NumPy foundations, regression & classification baselines, and applied ML pipelines in live guided notebooks.',
     ctaLabel: 'Open ML tutorials',
     to: '/our-initiatives/tutorials/',
   },
@@ -107,11 +107,77 @@ const COMMUNITY_GALLERY: GalleryItem[] = [
   },
 ];
 
+const HOW_IT_WORKS_STEPS = [
+  {
+    num: '01',
+    title: 'Request Membership',
+    detail:
+      'Submit your name, department, email, and WhatsApp in under a minute on the Join page.',
+    to: '/connect/',
+    cta: 'Join now',
+  },
+  {
+    num: '02',
+    title: 'Get Approved & Access Portal',
+    detail:
+      'Once an admin verifies your request, you receive an email unlocking QR attendance and your personal profile.',
+    to: '/portal/',
+    cta: 'Open portal',
+  },
+  {
+    num: '03',
+    title: 'Learn, Build & Compete',
+    detail:
+      'Attend hands-on ML labs, join FET Labs project squads, and climb the monthly Quiz Arena leaderboard.',
+    to: '/quiz/',
+    cta: 'Play Quiz Arena',
+  },
+] as const;
+
+const ML_APPLICATIONS = [
+  {
+    title: 'Computer Vision & Edge AI',
+    detail: 'Image classification, object detection, and efficient models on constrained hardware.',
+  },
+  {
+    title: 'LLMs & Intelligent Tools',
+    detail: 'Retrieval-augmented apps, grounding, evaluation harnesses, and student-built assistants.',
+  },
+  {
+    title: 'Data Science & Forecasting',
+    detail: 'Classical ML baselines, feature engineering, predictive maintenance, and campus analytics.',
+  },
+  {
+    title: 'AI Safety & Governance',
+    detail: 'Understanding model failure modes, interpretability, and responsible deployment with Kwifon.',
+  },
+] as const;
+
+const HOME_FAQS = [
+  {
+    q: 'Do I need prior AI or Machine Learning experience to join?',
+    a: 'No. We welcome students from all FET departments and levels. Our workshops start from Python and NumPy fundamentals before moving into neural networks and applied projects.',
+  },
+  {
+    q: 'How does membership approval work?',
+    a: 'After you submit the registration form at /connect/, an admin reviews your request. You receive a confirmation email once approved, which unlocks your Member Portal, QR check-in, and Quiz Arena.',
+  },
+  {
+    q: 'How do QR attendance and the Quiz Arena leaderboard work?',
+    a: 'During sessions, facilitators display a session QR code (or session ID) that approved members scan in the portal to log attendance. Live Quiz Arena rounds award speed-based points tracked monthly and globally.',
+  },
+  {
+    q: 'Can external organizations or alumni support or partner with the club?',
+    a: 'Yes! Visit our Partners page (/partners/) to see current collaborators like Kwifon, or our Support page (/donate/) to contribute equipment, mentorship, talks, or funding.',
+  },
+] as const;
+
 export function HomePage() {
   const [activeTrack, setActiveTrack] = useState<'labs' | 'research' | 'hack'>('labs');
   const [completedCount, setCompletedCount] = useState(0);
   const [totalTutorials, setTotalTutorials] = useState(4);
   const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
   useEffect(() => {
     let active = true;
@@ -137,10 +203,6 @@ export function HomePage() {
         <span className="society-emblem-wrap">
           <ClubEmblem width={118} />
         </span>
-        <div className="home-live-pill">
-          <span className="home-live-pill__dot" aria-hidden="true" />
-          Every Wednesday · 1:00 PM · FET BFF Hall 2
-        </div>
         <h1>
           FET Artificial
           <br />
@@ -191,8 +253,8 @@ export function HomePage() {
             <div className="pulse-metric__label">Interactive tutorial decks</div>
           </div>
           <div className="pulse-metric pulse-metric--cobalt">
-            <div className="pulse-metric__value">Wed 1 PM</div>
-            <div className="pulse-metric__label">Weekly campus labs</div>
+            <div className="pulse-metric__value">Weekly</div>
+            <div className="pulse-metric__label">Hands-on campus labs</div>
           </div>
           <div className="pulse-metric">
             <div className="pulse-metric__value">
@@ -228,6 +290,42 @@ export function HomePage() {
           <Link className="society-text-link" to={current.to}>
             {current.ctaLabel} <ArrowRightIcon />
           </Link>
+        </div>
+      </section>
+
+      {/* How It Works — 3-step onboarding strip inspired by Python Cameroon */}
+      <section className="society-section home-steps-section" aria-labelledby="how-it-works-title">
+        <div className="home-section-head">
+          <h2 id="how-it-works-title">How to get started</h2>
+          <p>Three simple steps from visitor to active FET AI Club builder.</p>
+        </div>
+        <div className="home-steps-grid">
+          {HOW_IT_WORKS_STEPS.map((step) => (
+            <div key={step.num} className="home-step-card">
+              <span className="home-step-card__num">{step.num}</span>
+              <h3>{step.title}</h3>
+              <p>{step.detail}</p>
+              <Link to={step.to} className="society-text-link">
+                {step.cta} <ArrowRightIcon />
+              </Link>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Applied ML Focus Grid */}
+      <section className="society-section home-apps-section" aria-labelledby="ml-apps-title">
+        <div className="home-section-head">
+          <h2 id="ml-apps-title">What we build with ML &amp; AI</h2>
+          <p>Hands-on focus areas guiding our weekly labs, tutorials, and FET Labs squads.</p>
+        </div>
+        <div className="home-apps-grid">
+          {ML_APPLICATIONS.map((app) => (
+            <div key={app.title} className="home-app-card">
+              <h3>{app.title}</h3>
+              <p>{app.detail}</p>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -331,6 +429,35 @@ export function HomePage() {
           </Link>
         </div>
       </nav>
+
+      {/* Interactive FAQ Accordion */}
+      <section className="society-section home-faq-section" aria-labelledby="home-faq-title">
+        <div className="home-section-head">
+          <h2 id="home-faq-title">Frequently asked questions</h2>
+          <p>Everything you need to know about joining and contributing to our community.</p>
+        </div>
+        <div className="home-faq-list">
+          {HOME_FAQS.map((item, idx) => {
+            const isOpen = openFaqIdx === idx;
+            return (
+              <div key={item.q} className={`home-faq-item${isOpen ? ' home-faq-item--open' : ''}`}>
+                <button
+                  type="button"
+                  className="home-faq-item__q"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                >
+                  <span>{item.q}</span>
+                  <span className="home-faq-item__icon" aria-hidden="true">
+                    {isOpen ? '−' : '+'}
+                  </span>
+                </button>
+                {isOpen && <p className="home-faq-item__a">{item.a}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <aside className="society-section society-home-news" aria-label="FET Research Labs">
         <div>
