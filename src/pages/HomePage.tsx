@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRightIcon, ClubEmblem, ExternalLinkIcon } from '../components/Icons';
+import { NeuralConstellation } from '../components/NeuralConstellation';
 import { OrbitalField } from '../components/OrbitalField';
 import { CLUB_INFO, INSTITUTION_SEALS } from '../data/clubData';
 import { Link } from '../router/Router';
@@ -152,7 +153,9 @@ export function HomePage() {
   return (
     <main className="society-page">
       <header className="society-home-hero home-hero-polished">
+        <div className="home-hero-grid-bg" aria-hidden="true" />
         <div className="home-hero-aura" aria-hidden="true" />
+        <NeuralConstellation />
         <OrbitalField />
         <span className="society-emblem-wrap home-emblem-float">
           <ClubEmblem width={118} />
@@ -195,23 +198,6 @@ export function HomePage() {
           ))}
         </div>
       </header>
-
-      {/* Subtle Partner Logo Marquee (pause on hover) */}
-      <section className="home-marquee-section" aria-label="Partners and Institutions">
-        <div className="home-marquee-track">
-          {[...INSTITUTION_SEALS, ...INSTITUTION_SEALS, ...INSTITUTION_SEALS].map((seal, i) => (
-            <Link
-              key={`${seal.id}-${i}`}
-              to="/partners/"
-              className="home-marquee-item"
-              title={seal.name}
-            >
-              <img src={seal.src} alt={seal.alt} width={28} height={28} />
-              <span>{seal.name}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
 
       <section className="society-section pulse-strip home-reveal" aria-label="Active this term at FET">
         <div className="pulse-metrics">
