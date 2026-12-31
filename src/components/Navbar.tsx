@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from '../router/Router';
+import { type ReactNode, useState } from 'react';
+import { Link, useLocation } from '../router/Router';
 import { CloseIcon, MenuIcon, NavbarLogoMark } from './Icons';
 
 interface NavTabItem {
@@ -97,25 +97,10 @@ const NAV_TABS: NavTabItem[] = [
   },
 ];
 
-const QUICK_JUMP_ITEMS = [
-  { label: 'Home', path: '/', section: 'Club' },
-  { label: 'Who We Are & Core Team', path: '/about-us/', section: 'Club' },
-  { label: 'Our Initiatives & FET Labs', path: '/our-initiatives/', section: 'Programs' },
-  { label: 'FET Labs — 5 Applied Build Domains', path: '/our-initiatives/fet-labs/', section: 'Programs' },
-  { label: 'Machine Learning Tutorials', path: '/our-initiatives/tutorials/', section: 'Learning' },
-  { label: '2026–2027 Curriculum', path: '/our-initiatives/tutorials/2026-2027/', section: 'Learning' },
-  { label: 'Journal Club Archive', path: '/our-initiatives/journal-club/', section: 'Learning' },
-  { label: 'Events & Opportunities', path: '/our-initiatives/opportunities/', section: 'Community' },
-  { label: 'Live Quiz Arena', path: '/quiz/', section: 'Interactive' },
-  { label: 'Join the Club (Registration)', path: '/connect/', section: 'Account' },
-  { label: 'Donate & Contribute', path: '/donate/', section: 'Support' },
-  { label: 'Member Portal & QR Check-in', path: '/portal/', section: 'Account' },
-  { label: 'Engineering Blog', path: '/blog/', section: 'Stories' },
-];
-
 function getContextSlug(pathname: string): string {
   if (pathname === '/') return 'club';
   if (pathname.startsWith('/about-us/')) return 'about';
+  if (pathname.startsWith('/partners/')) return 'partners';
   if (pathname.startsWith('/our-initiatives/tutorials/')) return 'tutorials';
   if (pathname.startsWith('/our-initiatives/fet-labs/')) return 'fet-labs';
   if (pathname.startsWith('/our-initiatives/journal-club/')) return 'journal-club';
@@ -133,11 +118,7 @@ function getContextSlug(pathname: string): string {
 
 export function Navbar() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const isActive = (to: string) => {
     if (to === '/') return pathname === '/';
@@ -154,49 +135,6 @@ export function Navbar() {
       );
     }
     return pathname.startsWith(to);
-  };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inEditable =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.tagName === 'SELECT' ||
-        target?.isContentEditable;
-
-      if ((e.key === '/' && !inEditable && !paletteOpen) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
-        e.preventDefault();
-        setPaletteOpen(true);
-      } else if (e.key === 'Escape' && paletteOpen) {
-        setPaletteOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [paletteOpen]);
-
-  useEffect(() => {
-    if (!paletteOpen) return;
-    const t = window.setTimeout(() => searchInputRef.current?.focus(), 40);
-    return () => window.clearTimeout(t);
-  }, [paletteOpen]);
-
-  const filteredItems = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return QUICK_JUMP_ITEMS;
-    return QUICK_JUMP_ITEMS.filter(
-      (item) =>
-        item.label.toLowerCase().includes(q) ||
-        item.section.toLowerCase().includes(q) ||
-        item.path.toLowerCase().includes(q)
-    );
-  }, [query]);
-
-  const goToResult = (path: string) => {
-    setPaletteOpen(false);
-    setQuery('');
-    navigate(path);
   };
 
   const slug = getContextSlug(pathname);
@@ -234,21 +172,6 @@ export function Navbar() {
           </div>
 
           <div className="gh-topbar__right">
-            <button
-              type="button"
-              className="gh-search-btn"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Quick search or jump to a page"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.8-3.8" />
-              </svg>
-              <span className="gh-search-btn__text">
-                Type <kbd>/</kbd> to jump
-              </span>
-            </button>
-
             <Link
               to="/connect/"
               className={`gh-action-btn${pathname.startsWith('/connect/') ? ' gh-action-btn--active' : ''}`}
@@ -331,6 +254,15 @@ export function Navbar() {
                 </Link>
               ))}
               <Link
+                to="/partners/"
+                className={`navbar-drawer__link gh-drawer-link${
+                  pathname.startsWith('/partners/') ? ' navbar-drawer__link--active' : ''
+                }`}
+                onClick={() => setDrawerOpen(false)}
+              >
+                <span>Partners</span>
+              </Link>
+              <Link
                 to="/connect/"
                 className={`navbar-drawer__link gh-drawer-link${
                   pathname.startsWith('/connect/') ? ' navbar-drawer__link--active' : ''
@@ -351,59 +283,6 @@ export function Navbar() {
             </div>
           </aside>
         </>
-      )}
-
-      {/* Quick Jump Command Palette */}
-      {paletteOpen && (
-        <div
-          className="gh-palette-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Quick navigation search"
-          onClick={() => setPaletteOpen(false)}
-        >
-          <div className="gh-palette" onClick={(e) => e.stopPropagation()}>
-            <div className="gh-palette__input-row">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.8-3.8" />
-              </svg>
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Jump to a page, tutorial, or club section..."
-                aria-label="Search club pages"
-              />
-              <button
-                type="button"
-                className="gh-palette__esc"
-                onClick={() => setPaletteOpen(false)}
-              >
-                Esc
-              </button>
-            </div>
-
-            <div className="gh-palette__list">
-              {filteredItems.length > 0 ? (
-                filteredItems.map((item) => (
-                  <button
-                    key={item.path}
-                    type="button"
-                    className="gh-palette__item"
-                    onClick={() => goToResult(item.path)}
-                  >
-                    <span className="gh-palette__label">{item.label}</span>
-                    <span className="gh-palette__meta">{item.section}</span>
-                  </button>
-                ))
-              ) : (
-                <div className="gh-palette__empty">No matching pages found.</div>
-              )}
-            </div>
-          </div>
-        </div>
       )}
     </>
   );

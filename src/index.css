@@ -4079,3 +4079,92 @@ html[data-theme='dark'] .tier-badge--diamond {
   color: var(--soc-muted);
   font-weight: 600;
 }
+
+/* =========================================================
+   Partners Page
+   ========================================================= */
+.partners-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 780px) {
+  .partners-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.partner-card {
+  background: var(--soc-surface);
+  border: 1px solid var(--soc-border);
+  border-radius: 12px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.partner-card__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.partner-card__logo-wrap {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border: 1px solid var(--soc-border);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.partner-card__logo {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.partner-card__category {
+  display: inline-block;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--soc-accent);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.partner-card__name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.partner-card__desc {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--soc-muted);
+}
+
+.partner-card__actions {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.partner-cta-card h2 {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+.partner-cta-card p {
+  margin: 0;
+  color: var(--soc-muted);
+  max-width: 640px;
+}

@@ -72,24 +72,52 @@ function FetAiOrbIcon({ size = 26 }: { size?: number }) {
       fill="none"
       aria-hidden="true"
     >
-      <ellipse
-        cx="18"
-        cy="18"
-        rx="15"
-        ry="7.5"
-        transform="rotate(-24 18 18)"
+      {/* Antenna */}
+      <line
+        x1="18"
+        y1="5.5"
+        x2="18"
+        y2="10.5"
         stroke="currentColor"
-        strokeWidth="2.1"
-      />
-      <path
-        d="M11 26L18 9L25 26"
-        stroke="currentColor"
-        strokeWidth="2.4"
+        strokeWidth="2.3"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      <circle cx="18" cy="20.5" r="2.2" fill="currentColor" />
-      <circle cx="29.5" cy="9.5" r="2.5" fill="#7be0c3" />
+      <circle cx="18" cy="4.2" r="2.3" fill="#7be0c3" />
+      {/* Side receiver ears */}
+      <rect x="3" y="16" width="3.5" height="7" rx="1.75" fill="currentColor" />
+      <rect x="29.5" y="16" width="3.5" height="7" rx="1.75" fill="currentColor" />
+      {/* Rounded bot-sign head */}
+      <rect
+        x="7"
+        y="10.5"
+        width="22"
+        height="18"
+        rx="6"
+        stroke="currentColor"
+        strokeWidth="2.3"
+      />
+      {/* Visor bar */}
+      <rect
+        x="10.5"
+        y="14.5"
+        width="15"
+        height="7.5"
+        rx="3.75"
+        fill="currentColor"
+        fillOpacity="0.18"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      {/* Expressive bot eyes */}
+      <circle cx="14.5" cy="18.25" r="1.8" fill="currentColor" />
+      <circle cx="21.5" cy="18.25" r="1.8" fill="currentColor" />
+      {/* Friendly mouth / signal line */}
+      <path
+        d="M14.5 25c1 1 2.2 1.4 3.5 1.4s2.5-.4 3.5-1.4"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

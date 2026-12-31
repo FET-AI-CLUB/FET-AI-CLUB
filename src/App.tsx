@@ -15,6 +15,7 @@ import { InitiativesPage } from './pages/InitiativesPage';
 import { JournalClubPage } from './pages/JournalClubPage';
 import { MemberPortalPage } from './pages/MemberPortalPage';
 import { OpportunitiesPage } from './pages/OpportunitiesPage';
+import { PartnersPage } from './pages/PartnersPage';
 import { QuizArenaPage } from './pages/QuizArenaPage';
 import { TutorialDetailPage } from './pages/TutorialDetailPage';
 import { TutorialsPage } from './pages/TutorialsPage';
@@ -44,6 +45,7 @@ function AppRoutes() {
     const base = 'FET Artificial Intelligence Club';
     if (pathname === '/') document.title = `Home | ${base}`;
     else if (pathname === '/about-us/') document.title = `About Us | ${base}`;
+    else if (pathname === '/partners/') document.title = `Partners | ${base}`;
     else if (pathname === '/our-initiatives/') document.title = `Our Initiatives | ${base}`;
     else if (pathname === '/our-initiatives/tutorials/') {
       document.title = `Tutorials and learning materials | ${base}`;
@@ -69,6 +71,7 @@ function AppRoutes() {
   const renderPage = () => {
     if (pathname === '/') return <HomePage />;
     if (pathname === '/about-us/') return <AboutPage />;
+    if (pathname === '/partners/') return <PartnersPage />;
     if (pathname === '/our-initiatives/') return <InitiativesPage />;
     if (pathname === '/our-initiatives/tutorials/') return <TutorialsPage />;
     if (pathname === '/our-initiatives/fet-labs/') return <FetLabsPage />;

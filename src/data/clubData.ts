@@ -187,6 +187,14 @@ export const INSTITUTION_SEALS = [
     name: 'FET Students Association',
     alt: 'FET Students Association official seal',
   },
+  {
+    id: 'kwifon',
+    src: '/logo-kwifon.png',
+    abbr: 'Kwifon',
+    name: 'Kwifon — AI Safety Groups Across Africa',
+    alt: 'Kwifon official logo',
+    href: 'https://kwifon.com/',
+  },
 ] as const;
 
 export const PUBLISHED_TUTORIALS: TutorialItem[] = [
