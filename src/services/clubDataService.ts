@@ -415,6 +415,38 @@ export const clubDataService = {
     return { ok: true, message: 'Password saved! Welcome to your FET AI Club Member Portal.' };
   },
 
+  async updateOwnProfile(input: {
+    fullName: string;
+    whatsappNumber: string;
+    department: string;
+    yearOfStudy: string;
+    trackInterest: string;
+    goals: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    if (!supabase) {
+      return { ok: false, message: 'Profile services are temporarily unavailable.' };
+    }
+
+    const { data, error } = await supabase.rpc('update_own_profile', {
+      p_full_name: input.fullName.trim(),
+      p_whatsapp_number: input.whatsappNumber.trim(),
+      p_department: input.department.trim(),
+      p_year_of_study: input.yearOfStudy.trim(),
+      p_track_interest: input.trackInterest.trim(),
+      p_goals: input.goals.trim(),
+    });
+
+    if (error) {
+      return { ok: false, message: error.message || 'Could not update your profile.' };
+    }
+
+    const res = data as { ok?: boolean; message?: string } | null;
+    return {
+      ok: Boolean(res?.ok),
+      message: res?.message ?? 'Your profile has been updated.',
+    };
+  },
+
   onAuthChange(callback: (event: string) => void): () => void {
     if (!supabase) return () => {};
     const { data } = supabase.auth.onAuthStateChange((event) => {

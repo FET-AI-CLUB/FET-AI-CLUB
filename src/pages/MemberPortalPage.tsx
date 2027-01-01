@@ -55,6 +55,19 @@ export function MemberPortalPage() {
   const [checkInFeedback, setCheckInFeedback] = useState<CheckInResult | null>(null);
   const lastAutoCheckInKey = useRef<string>('');
 
+  // Student Profile view / edit state
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profName, setProfName] = useState('');
+  const [profWhatsapp, setProfWhatsapp] = useState('');
+  const [profDept, setProfDept] = useState('Computer Engineering');
+  const [profYear, setProfYear] = useState('Year 1');
+  const [profTrack, setProfTrack] = useState('Tutorials & Workshops');
+  const [profGoals, setProfGoals] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<{ ok: boolean; message: string } | null>(
+    null
+  );
+
   const backendReady = clubDataService.isBackendConnected();
 
   const loadPortalData = async () => {
@@ -179,6 +192,38 @@ export function MemberPortalPage() {
     const res = await clubDataService.sendPasswordSetupEmail(resetEmail);
     setSendingReset(false);
     setResetFeedback(res.message);
+  };
+
+  const openEditProfile = () => {
+    if (!member) return;
+    setProfName(member.fullName);
+    setProfWhatsapp(member.whatsappNumber ?? '');
+    setProfDept(member.department || 'Computer Engineering');
+    setProfYear(member.yearOfStudy || 'Year 1');
+    setProfTrack(member.trackInterest || 'Tutorials & Workshops');
+    setProfGoals(member.goals ?? '');
+    setProfileFeedback(null);
+    setEditingProfile(true);
+  };
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setProfileFeedback(null);
+    setSavingProfile(true);
+    const res = await clubDataService.updateOwnProfile({
+      fullName: profName,
+      whatsappNumber: profWhatsapp,
+      department: profDept,
+      yearOfStudy: profYear,
+      trackInterest: profTrack,
+      goals: profGoals,
+    });
+    setSavingProfile(false);
+    setProfileFeedback(res);
+    if (res.ok) {
+      setEditingProfile(false);
+      await loadPortalData();
+    }
   };
 
   const showSetPasswordForm = Boolean(member && recoveryMode);
@@ -569,6 +614,178 @@ export function MemberPortalPage() {
                 </ul>
               </section>
             </div>
+
+            {/* Student Profile (View & Edit) */}
+            <section className="portal-card" style={{ marginTop: 28 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <h3>My Profile</h3>
+                  <p style={{ fontSize: 13.5, marginTop: 4, color: 'var(--soc-muted)' }}>
+                    View your registered student details and keep them up to date.
+                  </p>
+                </div>
+                {!editingProfile && (
+                  <button
+                    type="button"
+                    className="society-button society-button--secondary"
+                    onClick={openEditProfile}
+                  >
+                    Edit Profile
+                  </button>
+                )}
+              </div>
+
+              {profileFeedback && (
+                <div
+                  className={`portal-alert ${
+                    profileFeedback.ok ? 'portal-alert--success' : 'portal-alert--error'
+                  }`}
+                  style={{ marginTop: 14 }}
+                >
+                  {profileFeedback.message}
+                </div>
+              )}
+
+              {!editingProfile ? (
+                <div className="profile-details-grid">
+                  <div className="profile-detail-item">
+                    <span className="profile-detail-label">Full name</span>
+                    <strong>{member.fullName}</strong>
+                  </div>
+                  <div className="profile-detail-item">
+                    <span className="profile-detail-label">Email</span>
+                    <strong>{member.email}</strong>
+                  </div>
+                  <div className="profile-detail-item">
+                    <span className="profile-detail-label">WhatsApp</span>
+                    <strong>{member.whatsappNumber || 'Not set'}</strong>
+                  </div>
+                  <div className="profile-detail-item">
+                    <span className="profile-detail-label">Department</span>
+                    <strong>{member.department}</strong>
+                  </div>
+                  <div className="profile-detail-item">
+                    <span className="profile-detail-label">Level / Year</span>
+                    <strong>{member.yearOfStudy}</strong>
+                  </div>
+                  <div className="profile-detail-item">
+                    <span className="profile-detail-label">Primary interest</span>
+                    <strong>{member.trackInterest}</strong>
+                  </div>
+                  <div className="profile-detail-item" style={{ gridColumn: '1 / -1' }}>
+                    <span className="profile-detail-label">Goals / What you want to build</span>
+                    <strong>{member.goals || 'Not added yet'}</strong>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => void handleSaveProfile(e)}
+                  style={{ marginTop: 18 }}
+                >
+                  <div className="profile-edit-grid">
+                    <div className="form-field">
+                      <label htmlFor="prof-name">Full name</label>
+                      <input
+                        id="prof-name"
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={120}
+                        value={profName}
+                        onChange={(e) => setProfName(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="prof-whatsapp">WhatsApp number</label>
+                      <input
+                        id="prof-whatsapp"
+                        type="tel"
+                        maxLength={40}
+                        placeholder="e.g. +237 670 000 000"
+                        value={profWhatsapp}
+                        onChange={(e) => setProfWhatsapp(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="prof-dept">Department</label>
+                      <select
+                        id="prof-dept"
+                        value={profDept}
+                        onChange={(e) => setProfDept(e.target.value)}
+                      >
+                        <option>Computer Engineering</option>
+                        <option>Software Engineering</option>
+                        <option>Electrical &amp; Electronic Engineering</option>
+                        <option>Mechanical &amp; Industrial Engineering</option>
+                        <option>Civil &amp; Structural Engineering</option>
+                        <option>Other / Interdisciplinary</option>
+                      </select>
+                    </div>
+                    <div className="form-field">
+                      <label htmlFor="prof-year">Level / Year of study</label>
+                      <select
+                        id="prof-year"
+                        value={profYear}
+                        onChange={(e) => setProfYear(e.target.value)}
+                      >
+                        <option>Year 1</option>
+                        <option>Year 2</option>
+                        <option>Year 3</option>
+                        <option>Year 4</option>
+                        <option>Postgraduate / MSc / PhD</option>
+                      </select>
+                    </div>
+                    <div className="form-field" style={{ gridColumn: '1 / -1' }}>
+                      <label htmlFor="prof-track">Primary interest</label>
+                      <select
+                        id="prof-track"
+                        value={profTrack}
+                        onChange={(e) => setProfTrack(e.target.value)}
+                      >
+                        <option>Tutorials &amp; Workshops</option>
+                        <option>FET Labs (Research Squad)</option>
+                        <option>FET HackAI (Hackathon)</option>
+                        <option>Journal Club (Paper Reading)</option>
+                      </select>
+                    </div>
+                    <div className="form-field" style={{ gridColumn: '1 / -1' }}>
+                      <label htmlFor="prof-goals">What would you like to learn or build?</label>
+                      <textarea
+                        id="prof-goals"
+                        rows={3}
+                        maxLength={500}
+                        placeholder="Share your learning goals or project interests..."
+                        value={profGoals}
+                        onChange={(e) => setProfGoals(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="society-actions" style={{ marginTop: 10 }}>
+                    <button type="submit" className="society-button" disabled={savingProfile}>
+                      {savingProfile ? 'Saving...' : 'Save Changes'} <ArrowRightIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="society-button society-button--secondary"
+                      onClick={() => {
+                        setEditingProfile(false);
+                        setProfileFeedback(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
 
             {/* Attendance History */}
             <section className="portal-card" style={{ marginTop: 28 }}>

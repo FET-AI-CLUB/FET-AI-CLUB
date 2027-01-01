@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRightIcon, ClubEmblem, ExternalLinkIcon } from '../components/Icons';
 import { NeuralConstellation } from '../components/NeuralConstellation';
 import { OrbitalField } from '../components/OrbitalField';
-import { CLUB_INFO, INSTITUTION_SEALS } from '../data/clubData';
+import { CLUB_INFO } from '../data/clubData';
 import { Link } from '../router/Router';
 import { clubDataService } from '../services/clubDataService';
 
@@ -72,13 +72,6 @@ const COMMUNITY_GALLERY: GalleryItem[] = [
     tag: 'Hands-on Lab',
   },
   {
-    src: '/gallery/hands-on-coding-room.jpg',
-    title: 'Code Together, Build Together',
-    caption:
-      'Engineering students writing and debugging Python & ML code side by side with peer facilitators at FET.',
-    tag: 'Workshop',
-  },
-  {
     src: '/gallery/session-audience.jpg',
     title: 'Engaged FET Community',
     caption:
@@ -91,13 +84,6 @@ const COMMUNITY_GALLERY: GalleryItem[] = [
     caption:
       'One-on-one support and live explanations so beginners with no prior AI experience can catch up fast.',
     tag: 'Mentorship',
-  },
-  {
-    src: '/gallery/guest-speaker-lukong.jpg',
-    title: 'Guest Speaker · Engr Lukong Isaac',
-    caption:
-      'Software Engineer (10+ years experience, FET Alumnus 2011 Batch) — Wednesday, 2 December 2026 at 1:00 PM, BFF Hall 2.',
-    tag: 'Tech Talk',
   },
   {
     src: '/gallery/first-meeting-flyer.jpg',
@@ -179,23 +165,6 @@ export function HomePage() {
           <Link className="society-text-link" to="/our-initiatives/opportunities/">
             Events &amp; schedule <ArrowRightIcon />
           </Link>
-        </div>
-
-        <div className="campus-strip" aria-label="Partners and Institutions">
-          {INSTITUTION_SEALS.map((seal) => (
-            <Link
-              key={seal.id}
-              to="/partners/"
-              className="campus-strip__item"
-              title={seal.name}
-              style={{ textDecoration: 'none' }}
-            >
-              <span className="campus-strip__logo">
-                <img src={seal.src} alt={seal.alt} width={26} height={26} />
-              </span>
-              <span>{seal.abbr}</span>
-            </Link>
-          ))}
         </div>
       </header>
 
