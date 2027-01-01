@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   donationService,
   type DonationRecord,
@@ -27,6 +28,13 @@ export function AdminDonationsTab() {
   const [filter, setFilter] = useState<'all' | DonationStatus>('all');
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    action: () => Promise<void>;
+  } | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -188,12 +196,20 @@ export function AdminDonationsTab() {
                       type="button"
                       className="completion-btn"
                       disabled={busyId === d.id}
-                      onClick={async () => {
-                        setBusyId(d.id);
-                        await donationService.updateDonationStatus(d.id, 'declined');
-                        setNotice(`Marked ${d.donorName} as declined.`);
-                        setBusyId(null);
-                        await load();
+                      onClick={() => {
+                        setConfirmState({
+                          title: 'Decline contribution?',
+                          message: `Mark the contribution from ${d.donorName} as declined?`,
+                          confirmLabel: 'Decline',
+                          danger: true,
+                          action: async () => {
+                            setBusyId(d.id);
+                            await donationService.updateDonationStatus(d.id, 'declined');
+                            setNotice(`Marked ${d.donorName} as declined.`);
+                            setBusyId(null);
+                            await load();
+                          },
+                        });
                       }}
                     >
                       Decline
@@ -201,14 +217,22 @@ export function AdminDonationsTab() {
                   )}
                   <button
                     type="button"
-                    className="completion-btn"
+                    className="completion-btn completion-btn--danger"
                     disabled={busyId === d.id}
-                    onClick={async () => {
-                      setBusyId(d.id);
-                      await donationService.deleteDonation(d.id);
-                      setNotice(`Removed record for ${d.donorName}.`);
-                      setBusyId(null);
-                      await load();
+                    onClick={() => {
+                      setConfirmState({
+                        title: 'Remove donation record?',
+                        message: `Permanently delete the record for ${d.donorName}? This cannot be undone.`,
+                        confirmLabel: 'Remove Record',
+                        danger: true,
+                        action: async () => {
+                          setBusyId(d.id);
+                          await donationService.deleteDonation(d.id);
+                          setNotice(`Removed record for ${d.donorName}.`);
+                          setBusyId(null);
+                          await load();
+                        },
+                      });
                     }}
                   >
                     Remove
@@ -219,6 +243,20 @@ export function AdminDonationsTab() {
           </ul>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ''}
+        message={confirmState?.message ?? ''}
+        confirmLabel={confirmState?.confirmLabel}
+        danger={confirmState?.danger}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          const action = confirmState?.action;
+          setConfirmState(null);
+          if (action) void action();
+        }}
+      />
     </div>
   );
 }

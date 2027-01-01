@@ -8,6 +8,7 @@ import {
 } from '../services/clubDataService';
 import { AdminQuizTab } from './AdminQuizTab';
 import { BlogAnalyticsPanel } from './BlogAnalyticsPanel';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ArrowRightIcon } from './Icons';
 import { QrCodeSvg } from './QrCodeSvg';
 
@@ -63,6 +64,56 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
   const [newSessDesc, setNewSessDesc] = useState('');
   const [sessNotice, setSessNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [sendingSessEmailId, setSendingSessEmailId] = useState<string | null>(null);
+  const [emailModal, setEmailModal] = useState<{
+    sessionTitle: string;
+    emails: string[];
+    subject: string;
+    body: string;
+    copiedField?: 'emails' | 'body' | null;
+  } | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    action: () => Promise<void>;
+  } | null>(null);
+
+  const openSessionEmailModal = async (session: ClubSession) => {
+    setSessNotice(null);
+    setSendingSessEmailId(session.id);
+    const members = await clubDataService.getApprovedMemberEmailsForTeam();
+    setSendingSessEmailId(null);
+    const emails = members.map((m) => m.email).filter(Boolean);
+    if (emails.length === 0) {
+      setSessNotice({ ok: false, message: 'No approved member emails found yet.' });
+      return;
+    }
+    const portalUrl = `${window.location.origin}/portal/?code=${encodeURIComponent(session.qrToken)}`;
+    const subject = `FET AI Club Session: ${session.title} (${session.dateLabel})`;
+    const body = [
+      'Hello FET AI Club Member,',
+      '',
+      'A new workshop session has been scheduled:',
+      `• Session: ${session.title}`,
+      `• Date & Time: ${session.dateLabel}`,
+      `• Location: ${session.location}`,
+      `• Session Code: ${session.qrToken}`,
+      '',
+      `Check in during the session at: ${portalUrl}`,
+      '',
+      'See you there!',
+      'FET Artificial Intelligence Club · University of Buea',
+    ].join('\n');
+
+    setEmailModal({
+      sessionTitle: session.title,
+      emails,
+      subject,
+      body,
+      copiedField: null,
+    });
+  };
 
   const refreshStudio = async () => {
     const [b, t, e, j, s] = await Promise.all([
@@ -330,10 +381,19 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
                   </div>
                   <button
                     type="button"
-                    className="completion-btn"
-                    onClick={async () => {
-                      await clubDataService.deleteBlogPost(p.slug);
-                      setPosts(await clubDataService.getBlogPosts());
+                    className="completion-btn completion-btn--danger"
+                    onClick={() => {
+                      setConfirmState({
+                        title: 'Delete blog article?',
+                        message: `Are you sure you want to delete "${p.title}"? This action cannot be undone.`,
+                        confirmLabel: 'Delete Article',
+                        danger: true,
+                        action: async () => {
+                          await clubDataService.deleteBlogPost(p.slug);
+                          setPosts(await clubDataService.getBlogPosts());
+                          setBlogNotice(`Deleted "${p.title}".`);
+                        },
+                      });
                     }}
                   >
                     Delete
@@ -651,46 +711,43 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
                         className="society-button"
                         style={{ padding: '7px 14px', fontSize: 13 }}
                         disabled={sendingSessEmailId === activeSession.id}
-                        onClick={async () => {
-                          setSessNotice(null);
-                          setSendingSessEmailId(activeSession.id);
-                          const res = await clubDataService.sendSessionAnnouncementEmail({
-                            title: activeSession.title,
-                            dateLabel: activeSession.dateLabel,
-                            location: activeSession.location,
-                            qrToken: activeSession.qrToken,
-                          });
-                          setSendingSessEmailId(null);
-                          setSessNotice({ ok: res.ok, message: res.message });
-                        }}
+                        onClick={() => void openSessionEmailModal(activeSession)}
                       >
                         {sendingSessEmailId === activeSession.id
-                          ? 'Preparing...'
+                          ? 'Loading members...'
                           : 'Email All Members'}
                       </button>
                       <button
                         type="button"
-                        className="completion-btn"
-                        onClick={async () => {
-                          const res = await clubDataService.deleteSession({
-                            id: activeSession.id,
-                            title: activeSession.title,
-                            dateLabel: activeSession.dateLabel,
-                          });
-                          if (!res.ok) {
-                            setSessNotice({
-                              ok: false,
-                              message: res.error ?? 'Could not delete session.',
-                            });
-                            return;
-                          }
-                          const updated = await clubDataService.getSessions();
-                          setSessions(updated);
-                          setEvents(await clubDataService.getEvents());
-                          setSelectedSessionId(updated[0]?.id ?? '');
-                          setSessNotice({
-                            ok: true,
-                            message: `Deleted session "${activeSession.title}" and its matching event.`,
+                        className="completion-btn completion-btn--danger"
+                        onClick={() => {
+                          setConfirmState({
+                            title: 'Delete workshop session?',
+                            message: `Delete "${activeSession.title}" and its matching Events page listing?`,
+                            confirmLabel: 'Delete Session',
+                            danger: true,
+                            action: async () => {
+                              const res = await clubDataService.deleteSession({
+                                id: activeSession.id,
+                                title: activeSession.title,
+                                dateLabel: activeSession.dateLabel,
+                              });
+                              if (!res.ok) {
+                                setSessNotice({
+                                  ok: false,
+                                  message: res.error ?? 'Could not delete session.',
+                                });
+                                return;
+                              }
+                              const updated = await clubDataService.getSessions();
+                              setSessions(updated);
+                              setEvents(await clubDataService.getEvents());
+                              setSelectedSessionId(updated[0]?.id ?? '');
+                              setSessNotice({
+                                ok: true,
+                                message: `Deleted session "${activeSession.title}" and its matching event.`,
+                              });
+                            },
                           });
                         }}
                       >
@@ -744,47 +801,44 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
                           className="society-button society-button--secondary"
                           style={{ padding: '5px 10px', fontSize: 12 }}
                           disabled={sendingSessEmailId === s.id}
-                          onClick={async () => {
-                            setSessNotice(null);
-                            setSendingSessEmailId(s.id);
-                            const res = await clubDataService.sendSessionAnnouncementEmail({
-                              title: s.title,
-                              dateLabel: s.dateLabel,
-                              location: s.location,
-                              qrToken: s.qrToken,
-                            });
-                            setSendingSessEmailId(null);
-                            setSessNotice({ ok: res.ok, message: res.message });
-                          }}
+                          onClick={() => void openSessionEmailModal(s)}
                         >
                           Email
                         </button>
                         <button
                           type="button"
-                          className="completion-btn"
+                          className="completion-btn completion-btn--danger"
                           style={{ padding: '5px 10px', fontSize: 12 }}
-                          onClick={async () => {
-                            const res = await clubDataService.deleteSession({
-                              id: s.id,
-                              title: s.title,
-                              dateLabel: s.dateLabel,
-                            });
-                            if (!res.ok) {
-                              setSessNotice({
-                                ok: false,
-                                message: res.error ?? 'Could not delete session.',
-                              });
-                              return;
-                            }
-                            const updated = await clubDataService.getSessions();
-                            setSessions(updated);
-                            setEvents(await clubDataService.getEvents());
-                            if (selectedSessionId === s.id) {
-                              setSelectedSessionId(updated[0]?.id ?? '');
-                            }
-                            setSessNotice({
-                              ok: true,
-                              message: `Deleted session "${s.title}".`,
+                          onClick={() => {
+                            setConfirmState({
+                              title: 'Delete workshop session?',
+                              message: `Delete "${s.title}" and its matching Events page listing?`,
+                              confirmLabel: 'Delete Session',
+                              danger: true,
+                              action: async () => {
+                                const res = await clubDataService.deleteSession({
+                                  id: s.id,
+                                  title: s.title,
+                                  dateLabel: s.dateLabel,
+                                });
+                                if (!res.ok) {
+                                  setSessNotice({
+                                    ok: false,
+                                    message: res.error ?? 'Could not delete session.',
+                                  });
+                                  return;
+                                }
+                                const updated = await clubDataService.getSessions();
+                                setSessions(updated);
+                                setEvents(await clubDataService.getEvents());
+                                if (selectedSessionId === s.id) {
+                                  setSelectedSessionId(updated[0]?.id ?? '');
+                                }
+                                setSessNotice({
+                                  ok: true,
+                                  message: `Deleted session "${s.title}".`,
+                                });
+                              },
                             });
                           }}
                         >
@@ -917,6 +971,126 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
           </div>
         </div>
       )}
+
+      {emailModal && (
+        <div
+          className="portal-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Email all members"
+          onClick={() => setEmailModal(null)}
+        >
+          <div
+            className="portal-modal"
+            style={{ maxWidth: 560, padding: '24px 26px', maxHeight: '88vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: 20 }}>
+              Email All Members ({emailModal.emails.length})
+            </h3>
+            <p style={{ fontSize: 13.5, color: 'var(--soc-muted)', marginTop: 6 }}>
+              Send this announcement for <strong>{emailModal.sessionTitle}</strong> via Gmail, your
+              default mail app, or copy the BCC list &amp; message directly.
+            </p>
+
+            <div style={{ marginTop: 14 }}>
+              <strong style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--soc-muted)' }}>
+                Recipients (BCC — privacy protected)
+              </strong>
+              <div className="email-compose-box" style={{ marginTop: 6, maxHeight: 90 }}>
+                {emailModal.emails.join(', ')}
+              </div>
+            </div>
+
+            <div style={{ marginTop: 14 }}>
+              <strong style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--soc-muted)' }}>
+                Subject
+              </strong>
+              <div className="email-compose-box" style={{ marginTop: 6 }}>
+                {emailModal.subject}
+              </div>
+            </div>
+
+            <div style={{ marginTop: 14 }}>
+              <strong style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--soc-muted)' }}>
+                Message
+              </strong>
+              <div className="email-compose-box" style={{ marginTop: 6 }}>
+                {emailModal.body}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
+              <a
+                className="society-button"
+                style={{ padding: '8px 14px', fontSize: 13, textDecoration: 'none' }}
+                target="_blank"
+                rel="noopener noreferrer"
+                href={`https://mail.google.com/mail/?view=cm&fs=1&bcc=${encodeURIComponent(
+                  emailModal.emails.join(',')
+                )}&su=${encodeURIComponent(emailModal.subject)}&body=${encodeURIComponent(
+                  emailModal.body
+                )}`}
+              >
+                Open in Gmail <ArrowRightIcon />
+              </a>
+              <a
+                className="society-button society-button--secondary"
+                style={{ padding: '8px 14px', fontSize: 13, textDecoration: 'none' }}
+                href={`mailto:?bcc=${encodeURIComponent(
+                  emailModal.emails.join(',')
+                )}&subject=${encodeURIComponent(emailModal.subject)}&body=${encodeURIComponent(
+                  emailModal.body
+                )}`}
+              >
+                Open Mail App
+              </a>
+              <button
+                type="button"
+                className="completion-btn"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(emailModal.emails.join(', '));
+                  setEmailModal((prev) => (prev ? { ...prev, copiedField: 'emails' } : prev));
+                }}
+              >
+                {emailModal.copiedField === 'emails' ? 'Copied Emails ✓' : 'Copy Emails'}
+              </button>
+              <button
+                type="button"
+                className="completion-btn"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(emailModal.body);
+                  setEmailModal((prev) => (prev ? { ...prev, copiedField: 'body' } : prev));
+                }}
+              >
+                {emailModal.copiedField === 'body' ? 'Copied Message ✓' : 'Copy Message'}
+              </button>
+              <button
+                type="button"
+                className="completion-btn"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => setEmailModal(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ''}
+        message={confirmState?.message ?? ''}
+        confirmLabel={confirmState?.confirmLabel}
+        danger={confirmState?.danger}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          const action = confirmState?.action;
+          setConfirmState(null);
+          if (action) void action();
+        }}
+      />
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { AdminDonationsTab } from '../components/AdminDonationsTab';
 import { AdminQuizTab } from '../components/AdminQuizTab';
 import { BadgePill } from '../components/BadgePill';
 import { BlogAnalyticsPanel } from '../components/BlogAnalyticsPanel';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
 import { QrCodeSvg } from '../components/QrCodeSvg';
@@ -53,6 +54,13 @@ export function AdminPage() {
   const [editingCoreRoles, setEditingCoreRoles] = useState<Record<string, string>>({});
   const [savingCoreId, setSavingCoreId] = useState<string | null>(null);
   const [coreNotice, setCoreNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    action: () => Promise<void>;
+  } | null>(null);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newWhatsapp, setNewWhatsapp] = useState('');
@@ -705,196 +713,227 @@ export function AdminPage() {
                         const count = attendanceCounts[m.id] ?? 0;
                         const badge = clubDataService.getBadgeMeta(count);
                         return (
-                          <li key={m.id} className="admin-member-row">
-                            <div>
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  flexWrap: 'wrap',
-                                  gap: 8,
-                                }}
-                              >
-                                <strong style={{ color: 'var(--soc-accent)' }}>{m.fullName}</strong>
-                                <span
-                                  className={`role-pill ${
-                                    m.role === 'core' || m.role === 'admin'
-                                      ? 'role-pill--core'
-                                      : 'role-pill--member'
-                                  }`}
-                                >
-                                  {m.role === 'admin'
-                                    ? 'Admin'
-                                    : m.role === 'core'
-                                      ? `Core Team${m.coreTitle ? ` · ${m.coreTitle}` : ''}`
-                                      : 'Member'}
-                                </span>
-                                <span className={`status-pill status-pill--${m.status}`}>
-                                  {m.status}
-                                </span>
-                                <BadgePill tier={badge.tier} count={count} showCount />
-                              </div>
-                              <span className="material-metadata">
-                                {m.email}
-                                {m.whatsappNumber ? ` · WhatsApp: ${m.whatsappNumber}` : ''} ·{' '}
-                                {m.department} · {m.yearOfStudy} · {m.trackInterest}
-                              </span>
-                              {emailRowFeedback[m.id] && (
-                                <p
-                                  role={emailRowFeedback[m.id].ok ? 'status' : 'alert'}
-                                  style={{
-                                    fontSize: 12.5,
-                                    marginTop: 6,
-                                    color: emailRowFeedback[m.id].ok
-                                      ? 'var(--soc-pixel-green)'
-                                      : '#b83b5e',
-                                  }}
-                                >
-                                  {emailRowFeedback[m.id].message}
-                                </p>
-                              )}
-                            </div>
-                            <div className="admin-row-actions" style={{ flexWrap: 'wrap' }}>
-                              {m.status !== 'approved' && (
-                                <button
-                                  type="button"
-                                  className="completion-btn"
-                                  disabled={approvingId === m.id}
-                                  onClick={async () => {
-                                    setApprovingId(m.id);
-                                    const res = await clubDataService.approveMemberProfile(
-                                      m.id,
-                                      m.role === 'core' ? 'core' : 'member',
-                                      m.coreTitle
-                                    );
-                                    setApprovalNoticeType(res.ok ? 'success' : 'error');
-                                    setApprovalNotice(res.message);
-                                    setApprovingId(null);
-                                    await refreshAll();
-                                  }}
-                                >
-                                  Approve
-                                </button>
-                              )}
-                              {m.status === 'approved' && m.role !== 'admin' && (
-                                <button
-                                  type="button"
-                                  className="completion-btn"
-                                  onClick={async () => {
-                                    const nextRole: MemberRole =
-                                      m.role === 'core' ? 'member' : 'core';
-                                    await clubDataService.updateMemberRole(
-                                      m.id,
-                                      nextRole,
-                                      nextRole === 'core' ? 'Core Team Facilitator' : undefined
-                                    );
-                                    await refreshAll();
-                                  }}
-                                >
-                                  {m.role === 'core' ? 'Set as Member' : 'Promote to Core Team'}
-                                </button>
-                              )}
-                              {m.status === 'approved' && m.role === 'core' && (
+                          <li
+                            key={m.id}
+                            className="admin-member-row admin-member-card"
+                          >
+                            <div className="admin-member-card__top">
+                              <div className="admin-member-card__info">
                                 <div
                                   style={{
                                     display: 'flex',
-                                    gap: 6,
                                     alignItems: 'center',
                                     flexWrap: 'wrap',
-                                    width: '100%',
-                                    marginTop: 6,
+                                    gap: 8,
                                   }}
                                 >
-                                  <input
-                                    type="text"
-                                    aria-label={`Core role for ${m.fullName}`}
-                                    placeholder="Add or edit Core Team role..."
-                                    value={pendingCoreTitles[m.id] ?? m.coreTitle ?? ''}
-                                    onChange={(e) =>
-                                      setPendingCoreTitles((prev) => ({
-                                        ...prev,
-                                        [m.id]: e.target.value,
-                                      }))
-                                    }
+                                  <strong style={{ color: 'var(--soc-accent)' }}>
+                                    {m.fullName}
+                                  </strong>
+                                  <span
+                                    className={`role-pill ${
+                                      m.role === 'core' || m.role === 'admin'
+                                        ? 'role-pill--core'
+                                        : 'role-pill--member'
+                                    }`}
+                                  >
+                                    {m.role === 'admin'
+                                      ? 'Admin'
+                                      : m.role === 'core'
+                                        ? `Core Team${m.coreTitle ? ` · ${m.coreTitle}` : ''}`
+                                        : 'Member'}
+                                  </span>
+                                  <span className={`status-pill status-pill--${m.status}`}>
+                                    {m.status}
+                                  </span>
+                                  <BadgePill tier={badge.tier} count={count} showCount />
+                                </div>
+                                <span className="material-metadata">
+                                  {m.email}
+                                  {m.whatsappNumber ? ` · WhatsApp: ${m.whatsappNumber}` : ''} ·{' '}
+                                  {m.department} · {m.yearOfStudy} · {m.trackInterest}
+                                </span>
+                                {emailRowFeedback[m.id] && (
+                                  <p
+                                    role={emailRowFeedback[m.id].ok ? 'status' : 'alert'}
                                     style={{
-                                      flex: 1,
-                                      minWidth: 180,
-                                      padding: '6px 10px',
-                                      borderRadius: 6,
-                                      border: '1px solid var(--soc-border)',
-                                      background: 'var(--soc-bg)',
-                                      color: 'var(--soc-ink)',
                                       fontSize: 12.5,
+                                      marginTop: 6,
+                                      color: emailRowFeedback[m.id].ok
+                                        ? 'var(--soc-pixel-green)'
+                                        : '#b83b5e',
                                     }}
-                                  />
+                                  >
+                                    {emailRowFeedback[m.id].message}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="admin-member-card__actions">
+                                {m.status !== 'approved' && (
                                   <button
                                     type="button"
-                                    className="society-button society-button--secondary"
-                                    style={{ padding: '5px 12px', fontSize: 12 }}
+                                    className="completion-btn"
+                                    disabled={approvingId === m.id}
                                     onClick={async () => {
-                                      const nextTitle = (
-                                        pendingCoreTitles[m.id] ??
-                                        m.coreTitle ??
-                                        ''
-                                      ).trim();
-                                      if (!nextTitle) return;
-                                      await clubDataService.updateMemberRole(
+                                      setApprovingId(m.id);
+                                      const res = await clubDataService.approveMemberProfile(
                                         m.id,
-                                        'core',
-                                        nextTitle
+                                        m.role === 'core' ? 'core' : 'member',
+                                        m.coreTitle
                                       );
-                                      setApprovalNoticeType('success');
-                                      setApprovalNotice(`Saved role "${nextTitle}" for ${m.fullName}.`);
+                                      setApprovalNoticeType(res.ok ? 'success' : 'error');
+                                      setApprovalNotice(res.message);
+                                      setApprovingId(null);
                                       await refreshAll();
                                     }}
                                   >
-                                    Save Role
+                                    Approve
                                   </button>
-                                </div>
-                              )}
-                              {m.status === 'approved' && m.role !== 'admin' && (
-                                <button
-                                  type="button"
-                                  className="completion-btn"
-                                  disabled={sendingEmailId === m.id}
-                                  onClick={async () => {
-                                    setSendingEmailId(m.id);
-                                    setEmailRowFeedback((prev) => {
-                                      const next = { ...prev };
-                                      delete next[m.id];
-                                      return next;
-                                    });
-                                    const res =
-                                      await clubDataService.sendApprovalConfirmationEmail(
-                                        m.email
-                                      );
-                                    setSendingEmailId(null);
-                                    setApprovalNoticeType(res.ok ? 'success' : 'error');
-                                    setApprovalNotice(res.message);
-                                    setEmailRowFeedback((prev) => ({
+                                )}
+                                {m.status === 'approved' && m.role !== 'admin' && (
+                                  <button
+                                    type="button"
+                                    className="completion-btn"
+                                    onClick={() => {
+                                      const nextRole: MemberRole =
+                                        m.role === 'core' ? 'member' : 'core';
+                                      setConfirmState({
+                                        title:
+                                          nextRole === 'core'
+                                            ? 'Promote to Core Team?'
+                                            : 'Move to regular Member?',
+                                        message:
+                                          nextRole === 'core'
+                                            ? `Promote ${m.fullName} to Core Team? They will gain Core Team Studio access and appear on the public Core Team page.`
+                                            : `Change ${m.fullName} from Core Team back to regular Member? They will lose Core Team Studio access.`,
+                                        confirmLabel:
+                                          nextRole === 'core' ? 'Promote' : 'Set as Member',
+                                        danger: nextRole !== 'core',
+                                        action: async () => {
+                                          await clubDataService.updateMemberRole(
+                                            m.id,
+                                            nextRole,
+                                            nextRole === 'core'
+                                              ? 'Core Team Facilitator'
+                                              : undefined
+                                          );
+                                          setApprovalNoticeType('success');
+                                          setApprovalNotice(
+                                            nextRole === 'core'
+                                              ? `${m.fullName} promoted to Core Team.`
+                                              : `${m.fullName} set as regular Member.`
+                                          );
+                                          await refreshAll();
+                                        },
+                                      });
+                                    }}
+                                  >
+                                    {m.role === 'core' ? 'Set as Member' : 'Promote to Core Team'}
+                                  </button>
+                                )}
+                                {m.status === 'approved' && m.role !== 'admin' && (
+                                  <button
+                                    type="button"
+                                    className="completion-btn"
+                                    disabled={sendingEmailId === m.id}
+                                    onClick={async () => {
+                                      setSendingEmailId(m.id);
+                                      setEmailRowFeedback((prev) => {
+                                        const next = { ...prev };
+                                        delete next[m.id];
+                                        return next;
+                                      });
+                                      const res =
+                                        await clubDataService.sendApprovalConfirmationEmail(
+                                          m.email
+                                        );
+                                      setSendingEmailId(null);
+                                      setApprovalNoticeType(res.ok ? 'success' : 'error');
+                                      setApprovalNotice(res.message);
+                                      setEmailRowFeedback((prev) => ({
+                                        ...prev,
+                                        [m.id]: { ok: res.ok, message: res.message },
+                                      }));
+                                    }}
+                                  >
+                                    {sendingEmailId === m.id
+                                      ? 'Sending...'
+                                      : 'Send Email'}
+                                  </button>
+                                )}
+                                {m.role !== 'admin' && (
+                                  <button
+                                    type="button"
+                                    className="completion-btn completion-btn--danger"
+                                    onClick={() => {
+                                      setConfirmState({
+                                        title: 'Remove member?',
+                                        message: `Are you sure you want to permanently remove ${m.fullName} (${m.email}) from FET AI Club? This action cannot be undone.`,
+                                        confirmLabel: 'Remove Member',
+                                        danger: true,
+                                        action: async () => {
+                                          await clubDataService.removeMemberProfile(m.id);
+                                          setApprovalNoticeType('success');
+                                          setApprovalNotice(`Removed ${m.fullName} from the club.`);
+                                          await refreshAll();
+                                        },
+                                      });
+                                    }}
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {m.status === 'approved' && m.role === 'core' && (
+                              <div className="admin-role-bar">
+                                <span className="admin-role-bar__label">Core Role / Title</span>
+                                <input
+                                  type="text"
+                                  aria-label={`Core role for ${m.fullName}`}
+                                  placeholder="e.g. Programs Director, Program Facilitator"
+                                  value={pendingCoreTitles[m.id] ?? m.coreTitle ?? ''}
+                                  onChange={(e) =>
+                                    setPendingCoreTitles((prev) => ({
                                       ...prev,
-                                      [m.id]: { ok: res.ok, message: res.message },
-                                    }));
-                                  }}
-                                >
-                                  {sendingEmailId === m.id
-                                    ? 'Sending...'
-                                    : 'Send Confirmation Email'}
-                                </button>
-                              )}
-                              {m.role !== 'admin' && (
+                                      [m.id]: e.target.value,
+                                    }))
+                                  }
+                                />
                                 <button
                                   type="button"
-                                  className="completion-btn"
+                                  className="society-button society-button--secondary"
+                                  disabled={
+                                    savingCoreId === m.id ||
+                                    (pendingCoreTitles[m.id] ?? m.coreTitle ?? '').trim() ===
+                                      (m.coreTitle ?? '').trim()
+                                  }
+                                  style={{ padding: '7px 14px', fontSize: 12.5, whiteSpace: 'nowrap' }}
                                   onClick={async () => {
-                                    await clubDataService.removeMemberProfile(m.id);
+                                    const nextTitle = (
+                                      pendingCoreTitles[m.id] ??
+                                      m.coreTitle ??
+                                      ''
+                                    ).trim();
+                                    if (!nextTitle) return;
+                                    setSavingCoreId(m.id);
+                                    await clubDataService.updateMemberRole(
+                                      m.id,
+                                      'core',
+                                      nextTitle
+                                    );
+                                    setSavingCoreId(null);
+                                    setApprovalNoticeType('success');
+                                    setApprovalNotice(`Saved role "${nextTitle}" for ${m.fullName}.`);
                                     await refreshAll();
                                   }}
                                 >
-                                  Remove
+                                  {savingCoreId === m.id ? 'Saving...' : 'Save Role'}
                                 </button>
-                              )}
-                            </div>
+                              </div>
+                            )}
                           </li>
                         );
                       })}
@@ -1403,10 +1442,22 @@ export function AdminPage() {
                             </div>
                             <button
                               type="button"
-                              className="completion-btn"
-                              onClick={async () => {
-                                await clubDataService.removeCoreTeamMember(member.id);
-                                await refreshAll();
+                              className="completion-btn completion-btn--danger"
+                              onClick={() => {
+                                setConfirmState({
+                                  title: 'Remove from Core Team?',
+                                  message: `Remove ${member.name} from the public Core Team? If linked to an account, they will be moved back to regular Member.`,
+                                  confirmLabel: 'Remove',
+                                  danger: true,
+                                  action: async () => {
+                                    await clubDataService.removeCoreTeamMember(member.id);
+                                    setCoreNotice({
+                                      ok: true,
+                                      message: `Removed ${member.name} from Core Team.`,
+                                    });
+                                    await refreshAll();
+                                  },
+                                });
                               }}
                             >
                               Remove
@@ -1544,6 +1595,20 @@ export function AdminPage() {
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ''}
+        message={confirmState?.message ?? ''}
+        confirmLabel={confirmState?.confirmLabel}
+        danger={confirmState?.danger}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          const action = confirmState?.action;
+          setConfirmState(null);
+          if (action) void action();
+        }}
+      />
     </main>
   );
 }

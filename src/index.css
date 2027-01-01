@@ -4855,3 +4855,98 @@ html[data-theme='dark'] .tier-badge--diamond {
   font-size: 14px;
   line-height: 1.52;
 }
+
+/* =========================================================
+   Clean Admin Member Cards, Role Bar & Confirm Dialog
+   ========================================================= */
+.admin-member-card {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 12px;
+  padding: 16px 18px !important;
+  border-radius: 12px;
+  border: 1px solid var(--soc-border);
+  background: var(--soc-surface);
+  margin-bottom: 12px;
+}
+
+.admin-member-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-member-card__info {
+  flex: 1;
+  min-width: 240px;
+}
+
+.admin-member-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.admin-role-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soc-bg);
+  border: 1px solid var(--soc-border);
+}
+
+.admin-role-bar__label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--soc-muted);
+  white-space: nowrap;
+}
+
+.admin-role-bar input {
+  flex: 1;
+  min-width: 200px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--soc-border);
+  background: var(--soc-surface);
+  color: var(--soc-ink);
+  font-size: 13.5px;
+}
+
+.completion-btn--danger {
+  border-color: rgba(184, 59, 94, 0.45) !important;
+  color: #b83b5e !important;
+}
+
+.completion-btn--danger:hover {
+  background: rgba(184, 59, 94, 0.1) !important;
+}
+
+.confirm-dialog__btn--danger {
+  background: #b83b5e !important;
+  border-color: #b83b5e !important;
+  color: #ffffff !important;
+}
+
+.email-compose-box {
+  background: var(--soc-bg);
+  border: 1px solid var(--soc-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soc-ink);
+  max-height: 160px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
