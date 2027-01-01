@@ -57,7 +57,12 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
   const [sessions, setSessions] = useState<ClubSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [newSessTitle, setNewSessTitle] = useState('');
+  const [newSessDate, setNewSessDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newSessTime, setNewSessTime] = useState('13:00');
   const [newSessLoc, setNewSessLoc] = useState('FET Innovation Hub');
+  const [newSessDesc, setNewSessDesc] = useState('');
+  const [sessNotice, setSessNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  const [sendingSessEmailId, setSendingSessEmailId] = useState<string | null>(null);
 
   const refreshStudio = async () => {
     const [b, t, e, j, s] = await Promise.all([
@@ -608,75 +613,308 @@ export function CoreTeamStudio({ member }: { member: ClubMember }) {
 
       {/* STUDIO TAB 5: FACILITATOR QR CHECK-IN */}
       {studioTab === 'qr' && (
-        <div className="connect-grid" style={{ marginTop: 24 }}>
-          <div className="portal-card">
-            <h3>Project Session Attendance QR</h3>
-            <p style={{ fontSize: 14, marginTop: 6, marginBottom: 16 }}>
-              Facilitators can display the active session QR code during workshops so attendees can
-              scan in immediately.
-            </p>
-            {activeSession && (
-              <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
-                <QrCodeSvg value={checkinUrl} size={184} />
-                <div>
-                  <strong style={{ color: 'var(--soc-accent)', fontSize: 18 }}>
-                    {activeSession.title}
-                  </strong>
-                  <p style={{ fontSize: 13, marginTop: 6 }}>
-                    {activeSession.dateLabel} · {activeSession.location}
-                  </p>
-                  <p style={{ fontFamily: 'var(--font-mono)', fontSize: 13, marginTop: 10 }}>
-                    Code: {activeSession.qrToken}
-                  </p>
+        <div style={{ marginTop: 24 }}>
+          {sessNotice && (
+            <div
+              className={`portal-alert ${
+                sessNotice.ok ? 'portal-alert--success' : 'portal-alert--error'
+              }`}
+              style={{ marginBottom: 18 }}
+            >
+              {sessNotice.message}
+            </div>
+          )}
+
+          <div className="connect-grid">
+            <div className="portal-card">
+              <h3>Project Session Attendance QR</h3>
+              <p style={{ fontSize: 14, marginTop: 6, marginBottom: 16 }}>
+                Facilitators can display the active session QR code during workshops, email all
+                approved members, or delete past sessions.
+              </p>
+              {activeSession ? (
+                <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <QrCodeSvg value={checkinUrl} size={184} />
+                  <div>
+                    <strong style={{ color: 'var(--soc-accent)', fontSize: 18 }}>
+                      {activeSession.title}
+                    </strong>
+                    <p style={{ fontSize: 13, marginTop: 6 }}>
+                      {activeSession.dateLabel} · {activeSession.location}
+                    </p>
+                    <p style={{ fontFamily: 'var(--font-mono)', fontSize: 13, marginTop: 10 }}>
+                      Code: {activeSession.qrToken}
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+                      <button
+                        type="button"
+                        className="society-button"
+                        style={{ padding: '7px 14px', fontSize: 13 }}
+                        disabled={sendingSessEmailId === activeSession.id}
+                        onClick={async () => {
+                          setSessNotice(null);
+                          setSendingSessEmailId(activeSession.id);
+                          const res = await clubDataService.sendSessionAnnouncementEmail({
+                            title: activeSession.title,
+                            dateLabel: activeSession.dateLabel,
+                            location: activeSession.location,
+                            qrToken: activeSession.qrToken,
+                          });
+                          setSendingSessEmailId(null);
+                          setSessNotice({ ok: res.ok, message: res.message });
+                        }}
+                      >
+                        {sendingSessEmailId === activeSession.id
+                          ? 'Preparing...'
+                          : 'Email All Members'}
+                      </button>
+                      <button
+                        type="button"
+                        className="completion-btn"
+                        onClick={async () => {
+                          const res = await clubDataService.deleteSession({
+                            id: activeSession.id,
+                            title: activeSession.title,
+                            dateLabel: activeSession.dateLabel,
+                          });
+                          if (!res.ok) {
+                            setSessNotice({
+                              ok: false,
+                              message: res.error ?? 'Could not delete session.',
+                            });
+                            return;
+                          }
+                          const updated = await clubDataService.getSessions();
+                          setSessions(updated);
+                          setEvents(await clubDataService.getEvents());
+                          setSelectedSessionId(updated[0]?.id ?? '');
+                          setSessNotice({
+                            ok: true,
+                            message: `Deleted session "${activeSession.title}" and its matching event.`,
+                          });
+                        }}
+                      >
+                        Delete Session
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p style={{ fontSize: 14, color: 'var(--soc-muted)' }}>
+                  No sessions created yet. Use the form to start one.
+                </p>
+              )}
+
+              {sessions.length > 0 && (
+                <ul className="material-list" style={{ marginTop: 20, marginBottom: 0 }}>
+                  {sessions.map((s) => (
+                    <li
+                      key={s.id}
+                      className="admin-member-row"
+                      style={{ padding: '10px 0', gap: 10, flexWrap: 'wrap' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSessionId(s.id)}
+                        style={{
+                          background: 'transparent',
+                          border: 0,
+                          padding: 0,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          flex: 1,
+                        }}
+                      >
+                        <strong
+                          style={{
+                            color:
+                              s.id === activeSession?.id ? 'var(--soc-accent)' : 'var(--soc-ink)',
+                            fontSize: 14.5,
+                          }}
+                        >
+                          {s.title}
+                        </strong>
+                        <span className="material-metadata">
+                          {s.dateLabel} · {s.location} · {s.qrToken}
+                        </span>
+                      </button>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="society-button society-button--secondary"
+                          style={{ padding: '5px 10px', fontSize: 12 }}
+                          disabled={sendingSessEmailId === s.id}
+                          onClick={async () => {
+                            setSessNotice(null);
+                            setSendingSessEmailId(s.id);
+                            const res = await clubDataService.sendSessionAnnouncementEmail({
+                              title: s.title,
+                              dateLabel: s.dateLabel,
+                              location: s.location,
+                              qrToken: s.qrToken,
+                            });
+                            setSendingSessEmailId(null);
+                            setSessNotice({ ok: res.ok, message: res.message });
+                          }}
+                        >
+                          Email
+                        </button>
+                        <button
+                          type="button"
+                          className="completion-btn"
+                          style={{ padding: '5px 10px', fontSize: 12 }}
+                          onClick={async () => {
+                            const res = await clubDataService.deleteSession({
+                              id: s.id,
+                              title: s.title,
+                              dateLabel: s.dateLabel,
+                            });
+                            if (!res.ok) {
+                              setSessNotice({
+                                ok: false,
+                                message: res.error ?? 'Could not delete session.',
+                              });
+                              return;
+                            }
+                            const updated = await clubDataService.getSessions();
+                            setSessions(updated);
+                            setEvents(await clubDataService.getEvents());
+                            if (selectedSessionId === s.id) {
+                              setSelectedSessionId(updated[0]?.id ?? '');
+                            }
+                            setSessNotice({
+                              ok: true,
+                              message: `Deleted session "${s.title}".`,
+                            });
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <form
+              className="portal-card"
+              style={{ alignSelf: 'start' }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newSessTitle.trim() || !newSessDate || !newSessTime) return;
+                setSessNotice(null);
+                const parsed = new Date(`${newSessDate}T${newSessTime}`);
+                const dateLabel = Number.isNaN(parsed.getTime())
+                  ? `${newSessDate} · ${newSessTime}`
+                  : parsed.toLocaleString(undefined, {
+                      weekday: 'short',
+                      year: 'numeric',
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    });
+
+                const res = await clubDataService.createSession({
+                  title: newSessTitle,
+                  dateLabel,
+                  location: newSessLoc,
+                });
+                if (!res.ok) {
+                  setSessNotice({ ok: false, message: res.error ?? 'Could not create session.' });
+                  return;
+                }
+
+                // Automatically publish the same session on the Events page
+                await clubDataService.addEvent({
+                  title: newSessTitle,
+                  date: dateLabel,
+                  location: newSessLoc,
+                  track: 'Workshop Session',
+                  description:
+                    newSessDesc.trim() ||
+                    `Hands-on FET AI Club session at ${newSessLoc}. Check in using the session QR code in your Member Portal.`,
+                });
+
+                const [updatedSessions, updatedEvents] = await Promise.all([
+                  clubDataService.getSessions(),
+                  clubDataService.getEvents(),
+                ]);
+                setSessions(updatedSessions);
+                setEvents(updatedEvents);
+                if (updatedSessions[0]) setSelectedSessionId(updatedSessions[0].id);
+                setSessNotice({
+                  ok: true,
+                  message: `Session "${newSessTitle}" created (${dateLabel}) and added to the Events page! Click "Email All Members" to notify everyone.`,
+                });
+                setNewSessTitle('');
+                setNewSessDesc('');
+              }}
+            >
+              <h3>Start Quick Workshop Session</h3>
+              <p style={{ fontSize: 13.5, marginTop: 6, color: 'var(--soc-muted)' }}>
+                Creates a live QR attendance session and automatically publishes it to the Events
+                page.
+              </p>
+              <div className="form-field" style={{ marginTop: 14 }}>
+                <label htmlFor="ct-sess-t">Session title</label>
+                <input
+                  id="ct-sess-t"
+                  type="text"
+                  required
+                  placeholder="e.g. Prompt Eval Clinic"
+                  value={newSessTitle}
+                  onChange={(e) => setNewSessTitle(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="form-field">
+                  <label htmlFor="ct-sess-date">Date</label>
+                  <input
+                    id="ct-sess-date"
+                    type="date"
+                    required
+                    value={newSessDate}
+                    onChange={(e) => setNewSessDate(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="ct-sess-time">Time</label>
+                  <input
+                    id="ct-sess-time"
+                    type="time"
+                    required
+                    value={newSessTime}
+                    onChange={(e) => setNewSessTime(e.target.value)}
+                  />
                 </div>
               </div>
-            )}
+              <div className="form-field">
+                <label htmlFor="ct-sess-l">Room / Location</label>
+                <input
+                  id="ct-sess-l"
+                  type="text"
+                  required
+                  value={newSessLoc}
+                  onChange={(e) => setNewSessLoc(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="ct-sess-desc">Short description for Events page (optional)</label>
+                <textarea
+                  id="ct-sess-desc"
+                  rows={2}
+                  placeholder="What will participants learn or bring?"
+                  value={newSessDesc}
+                  onChange={(e) => setNewSessDesc(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="society-button">
+                Create, Add to Events &amp; Show QR <ArrowRightIcon />
+              </button>
+            </form>
           </div>
-
-          <form
-            className="portal-card"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!newSessTitle.trim()) return;
-              const res = await clubDataService.createSession({
-                title: newSessTitle,
-                dateLabel: 'Live Workshop · Today',
-                location: newSessLoc,
-              });
-              if (res.ok) {
-                const updated = await clubDataService.getSessions();
-                setSessions(updated);
-                if (updated[0]) setSelectedSessionId(updated[0].id);
-                setNewSessTitle('');
-              }
-            }}
-          >
-            <h3>Start Quick Workshop Session</h3>
-            <div className="form-field" style={{ marginTop: 14 }}>
-              <label htmlFor="ct-sess-t">Session title</label>
-              <input
-                id="ct-sess-t"
-                type="text"
-                required
-                placeholder="e.g. Prompt Eval Clinic"
-                value={newSessTitle}
-                onChange={(e) => setNewSessTitle(e.target.value)}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="ct-sess-l">Room</label>
-              <input
-                id="ct-sess-l"
-                type="text"
-                required
-                value={newSessLoc}
-                onChange={(e) => setNewSessLoc(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="society-button">
-              Create &amp; Show QR <ArrowRightIcon />
-            </button>
-          </form>
         </div>
       )}
     </section>

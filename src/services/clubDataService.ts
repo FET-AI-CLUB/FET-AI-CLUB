@@ -933,6 +933,80 @@ export const clubDataService = {
     return error ? { ok: false, error: error.message } : { ok: true };
   },
 
+  async deleteSession(session: { id: string; title?: string; dateLabel?: string }): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Database unavailable.' };
+    const { error } = await supabase.from('sessions').delete().eq('id', session.id);
+    if (error) return { ok: false, error: error.message };
+
+    // Remove the matching auto-created event if it exists
+    if (session.title && session.dateLabel) {
+      await supabase
+        .from('events')
+        .delete()
+        .eq('title', session.title.trim())
+        .eq('date_label', session.dateLabel.trim());
+    }
+    return { ok: true };
+  },
+
+  async getApprovedMemberEmailsForTeam(): Promise<Array<{ email: string; fullName: string }>> {
+    if (!supabase) return [];
+    const { data, error } = await supabase.rpc('get_member_emails_for_session_notice');
+    if (error || !Array.isArray(data)) return [];
+    return (data as Array<Record<string, unknown>>).map((r) => ({
+      email: String(r.email ?? ''),
+      fullName: String(r.full_name ?? ''),
+    }));
+  },
+
+  async sendSessionAnnouncementEmail(input: {
+    title: string;
+    dateLabel: string;
+    location: string;
+    qrToken: string;
+  }): Promise<{ ok: boolean; mode: 'api' | 'mailto'; recipientCount: number; message: string }> {
+    const members = await this.getApprovedMemberEmailsForTeam();
+    const emails = members.map((m) => m.email).filter(Boolean);
+    if (emails.length === 0) {
+      return {
+        ok: false,
+        mode: 'mailto',
+        recipientCount: 0,
+        message: 'No approved member emails found yet.',
+      };
+    }
+
+    const portalUrl = `${window.location.origin}/portal/?code=${encodeURIComponent(input.qrToken)}`;
+    const subject = `FET AI Club Session: ${input.title} (${input.dateLabel})`;
+    const bodyText = [
+      `Hello FET AI Club Member,`,
+      ``,
+      `A new workshop session has been scheduled:`,
+      `• Session: ${input.title}`,
+      `• Date & Time: ${input.dateLabel}`,
+      `• Location: ${input.location}`,
+      `• Session Code: ${input.qrToken}`,
+      ``,
+      `Check in during the session at: ${portalUrl}`,
+      ``,
+      `See you there!`,
+      `FET Artificial Intelligence Club · University of Buea`,
+    ].join('\n');
+
+    // Open pre-addressed BCC email draft in the organizer's mail client so it works reliably
+    const mailtoUrl = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(
+      subject
+    )}&body=${encodeURIComponent(bodyText)}`;
+    window.open(mailtoUrl, '_blank', 'noopener,noreferrer');
+
+    return {
+      ok: true,
+      mode: 'mailto',
+      recipientCount: emails.length,
+      message: `Prepared email to ${emails.length} approved member${emails.length === 1 ? '' : 's'} (BCC) in your email app.`,
+    };
+  },
+
   async toggleSessionActive(sessionId: string, currentActive: boolean): Promise<void> {
     if (!supabase) return;
     await supabase.from('sessions').update({ active: !currentActive }).eq('id', sessionId);

@@ -18,10 +18,6 @@ export function NeuralConstellation() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     let animId = 0;
     let width = 0;
     let height = 0;
@@ -71,16 +67,14 @@ export function NeuralConstellation() {
       const pal = getPalette();
       const maxDist = Math.min(152, Math.max(106, width * 0.125));
 
-      // Move nodes
-      if (!prefersReduced) {
-        for (const n of nodes) {
-          n.x += n.vx;
-          n.y += n.vy;
-          if (n.x < 0 || n.x > width) n.vx *= -1;
-          if (n.y < 0 || n.y > height) n.vy *= -1;
-          n.x = Math.max(0, Math.min(width, n.x));
-          n.y = Math.max(0, Math.min(height, n.y));
-        }
+      // Move nodes smoothly
+      for (const n of nodes) {
+        n.x += n.vx;
+        n.y += n.vy;
+        if (n.x < 0 || n.x > width) n.vx *= -1;
+        if (n.y < 0 || n.y > height) n.vy *= -1;
+        n.x = Math.max(0, Math.min(width, n.x));
+        n.y = Math.max(0, Math.min(height, n.y));
       }
 
       // Connecting constellation lines
@@ -134,9 +128,7 @@ export function NeuralConstellation() {
         ctx.restore();
       }
 
-      if (!prefersReduced) {
-        animId = window.requestAnimationFrame(draw);
-      }
+      animId = window.requestAnimationFrame(draw);
     };
 
     const onMove = (e: PointerEvent) => {

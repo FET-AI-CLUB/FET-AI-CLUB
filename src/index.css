@@ -909,18 +909,6 @@ html[data-theme='dark'] .club-logo-img--light {
   animation: orbitFloat 6s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-
-  .orbit-spin-slow,
-  .orbit-spin-reverse-slow,
-  .orbit-spin-medium,
-  .orbit-spin-reverse,
-  .orbit-spin-fast,
-  .orbital-float {
-    animation: none !important;
-  }
-}
-
 .society-hero {
   isolation: isolate;
   min-height: 280px;

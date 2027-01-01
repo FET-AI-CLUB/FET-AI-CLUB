@@ -794,6 +794,64 @@ export function AdminPage() {
                                   {m.role === 'core' ? 'Set as Member' : 'Promote to Core Team'}
                                 </button>
                               )}
+                              {m.status === 'approved' && m.role === 'core' && (
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    gap: 6,
+                                    alignItems: 'center',
+                                    flexWrap: 'wrap',
+                                    width: '100%',
+                                    marginTop: 6,
+                                  }}
+                                >
+                                  <input
+                                    type="text"
+                                    aria-label={`Core role for ${m.fullName}`}
+                                    placeholder="Add or edit Core Team role..."
+                                    value={pendingCoreTitles[m.id] ?? m.coreTitle ?? ''}
+                                    onChange={(e) =>
+                                      setPendingCoreTitles((prev) => ({
+                                        ...prev,
+                                        [m.id]: e.target.value,
+                                      }))
+                                    }
+                                    style={{
+                                      flex: 1,
+                                      minWidth: 180,
+                                      padding: '6px 10px',
+                                      borderRadius: 6,
+                                      border: '1px solid var(--soc-border)',
+                                      background: 'var(--soc-bg)',
+                                      color: 'var(--soc-ink)',
+                                      fontSize: 12.5,
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="society-button society-button--secondary"
+                                    style={{ padding: '5px 12px', fontSize: 12 }}
+                                    onClick={async () => {
+                                      const nextTitle = (
+                                        pendingCoreTitles[m.id] ??
+                                        m.coreTitle ??
+                                        ''
+                                      ).trim();
+                                      if (!nextTitle) return;
+                                      await clubDataService.updateMemberRole(
+                                        m.id,
+                                        'core',
+                                        nextTitle
+                                      );
+                                      setApprovalNoticeType('success');
+                                      setApprovalNotice(`Saved role "${nextTitle}" for ${m.fullName}.`);
+                                      await refreshAll();
+                                    }}
+                                  >
+                                    Save Role
+                                  </button>
+                                </div>
+                              )}
                               {m.status === 'approved' && m.role !== 'admin' && (
                                 <button
                                   type="button"
