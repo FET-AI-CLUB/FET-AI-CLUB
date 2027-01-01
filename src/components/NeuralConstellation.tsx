@@ -30,13 +30,13 @@ export function NeuralConstellation() {
 
     const buildNodes = () => {
       const area = width * height;
-      const count = Math.max(38, Math.min(82, Math.round(area / 14500)));
+      const count = Math.max(54, Math.min(115, Math.round(area / 10200)));
       nodes = Array.from({ length: count }, (_, i) => ({
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.34,
-        vy: (Math.random() - 0.5) * 0.34,
-        r: i % 9 === 0 ? 2.6 : i % 4 === 0 ? 2.0 : 1.4,
+        vx: (Math.random() - 0.5) * 0.36,
+        vy: (Math.random() - 0.5) * 0.36,
+        r: i % 9 === 0 ? 2.8 : i % 4 === 0 ? 2.1 : 1.5,
         tint: i % 11 === 0 ? 'gold' : i % 7 === 0 ? 'mint' : 'accent',
       }));
     };
@@ -57,7 +57,7 @@ export function NeuralConstellation() {
       return {
         isDark,
         lineBase: isDark ? '186, 134, 244' : '91, 24, 138',
-        lineAlpha: isDark ? 0.34 : 0.16,
+        lineAlpha: isDark ? 0.38 : 0.2,
         mouseLine: isDark ? '123, 224, 195' : '61, 12, 92',
         accent: isDark ? 'rgba(202, 160, 250, 0.92)' : 'rgba(61, 12, 92, 0.62)',
         mint: isDark ? 'rgba(110, 231, 183, 0.9)' : 'rgba(16, 148, 120, 0.62)',
@@ -69,7 +69,7 @@ export function NeuralConstellation() {
     const draw = () => {
       ctx.clearRect(0, 0, width, height);
       const pal = getPalette();
-      const maxDist = Math.min(138, Math.max(96, width * 0.115));
+      const maxDist = Math.min(152, Math.max(106, width * 0.125));
 
       // Move nodes
       if (!prefersReduced) {

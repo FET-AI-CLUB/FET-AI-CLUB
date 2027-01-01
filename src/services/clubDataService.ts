@@ -542,6 +542,30 @@ export const clubDataService = {
     return error ? { ok: false, error: error.message } : { ok: true };
   },
 
+  async updateCoreTeamMemberRole(
+    id: string,
+    newRoleTitle: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Database service unavailable.' };
+    const cleanRole = newRoleTitle.trim();
+    if (!cleanRole) return { ok: false, error: 'Role / title cannot be empty.' };
+
+    if (id.startsWith('core-acc-')) {
+      const userId = id.replace('core-acc-', '');
+      const { error } = await supabase
+        .from('profiles')
+        .update({ core_title: cleanRole })
+        .eq('id', userId);
+      return error ? { ok: false, error: error.message } : { ok: true };
+    }
+
+    const { error } = await supabase
+      .from('core_team_entries')
+      .update({ role: cleanRole })
+      .eq('id', id);
+    return error ? { ok: false, error: error.message } : { ok: true };
+  },
+
   async removeCoreTeamMember(id: string): Promise<void> {
     if (!supabase) return;
     if (id.startsWith('core-acc-')) {

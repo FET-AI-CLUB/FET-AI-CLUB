@@ -4780,3 +4780,90 @@ html[data-theme='dark'] .tier-badge--diamond {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   Refined 3x2 Balanced Gallery Presentation (Home Page)
+   ========================================================= */
+.home-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+@media (max-width: 980px) {
+  .home-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+@media (max-width: 580px) {
+  .home-gallery-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+.home-gallery-card {
+  border-radius: 16px;
+  border: 1px solid var(--soc-border);
+  box-shadow: 0 4px 16px rgba(32, 12, 54, 0.06);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.home-gallery-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--soc-accent);
+  box-shadow: 0 16px 34px rgba(45, 16, 72, 0.14);
+}
+
+.home-gallery-card__media {
+  aspect-ratio: 16 / 10;
+}
+
+.home-gallery-card__media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(20, 10, 34, 0.42) 0%, transparent 48%);
+  pointer-events: none;
+}
+
+.home-gallery-card__media img {
+  object-position: center 26%;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.home-gallery-card:hover .home-gallery-card__media img {
+  transform: scale(1.05);
+}
+
+.home-gallery-card__tag {
+  z-index: 2;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 11px;
+  background: rgba(20, 11, 29, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.home-gallery-card__body {
+  padding: 16px 18px 18px;
+  gap: 7px;
+}
+
+.home-gallery-card__body h3 {
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.home-gallery-card__body p {
+  font-size: 14px;
+  line-height: 1.52;
+}

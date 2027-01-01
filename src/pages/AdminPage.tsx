@@ -50,6 +50,9 @@ export function AdminPage() {
     'all'
   );
   const [pendingCoreTitles, setPendingCoreTitles] = useState<Record<string, string>>({});
+  const [editingCoreRoles, setEditingCoreRoles] = useState<Record<string, string>>({});
+  const [savingCoreId, setSavingCoreId] = useState<string | null>(null);
+  const [coreNotice, setCoreNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newWhatsapp, setNewWhatsapp] = useState('');
@@ -1285,47 +1288,136 @@ export function AdminPage() {
               <div style={{ marginTop: 32 }} className="connect-grid">
                 <div>
                   <h2 style={{ fontSize: 32, marginBottom: 14 }}>Public Core Team Facilitators</h2>
-                  <p style={{ fontSize: 14, marginBottom: 22 }}>
-                    Accounts approved or promoted as <strong>Core Team</strong> automatically
-                    appear here and on{' '}
+                  <p style={{ fontSize: 14, marginBottom: 16 }}>
+                    Only real <strong>Core Team</strong> database accounts appear here and on{' '}
                     <Link
                       to="/about-us/#core-team"
                       style={{ color: 'var(--soc-accent)', textDecoration: 'underline' }}
                     >
                       About Us → Core Team
                     </Link>
-                    .
+                    . Edit each member&rsquo;s title below and click <strong>Save</strong>.
                   </p>
 
+                  {coreNotice && (
+                    <div
+                      className={`portal-alert ${
+                        coreNotice.ok ? 'portal-alert--success' : 'portal-alert--error'
+                      }`}
+                      style={{ marginBottom: 16 }}
+                    >
+                      {coreNotice.message}
+                    </div>
+                  )}
+
                   <ul className="material-list">
-                    {coreTeam.map((member) => (
-                      <li key={member.id} className="admin-member-row">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                          <div
-                            className="society-member__avatar"
-                            style={{ width: 48, height: 54, fontSize: 18 }}
-                          >
-                            {member.initials}
-                          </div>
-                          <div>
-                            <strong style={{ color: 'var(--soc-accent)' }}>{member.name}</strong>
-                            <span className="material-metadata">
-                              {member.role} · {member.department}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="completion-btn"
-                          onClick={async () => {
-                            await clubDataService.removeCoreTeamMember(member.id);
-                            await refreshAll();
-                          }}
+                    {coreTeam.map((member) => {
+                      const draftRole = editingCoreRoles[member.id] ?? member.role;
+                      const isDirty = draftRole.trim() !== member.role.trim();
+                      return (
+                        <li
+                          key={member.id}
+                          className="admin-member-row"
+                          style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}
                         >
-                          Remove
-                        </button>
-                      </li>
-                    ))}
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 14,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                              <div
+                                className="society-member__avatar"
+                                style={{ width: 48, height: 54, fontSize: 18 }}
+                              >
+                                {member.initials}
+                              </div>
+                              <div>
+                                <strong style={{ color: 'var(--soc-accent)' }}>{member.name}</strong>
+                                <span className="material-metadata">
+                                  {member.role} · {member.department}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="completion-btn"
+                              onClick={async () => {
+                                await clubDataService.removeCoreTeamMember(member.id);
+                                await refreshAll();
+                              }}
+                            >
+                              Remove
+                            </button>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              gap: 8,
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <input
+                              type="text"
+                              aria-label={`Role for ${member.name}`}
+                              value={draftRole}
+                              onChange={(e) =>
+                                setEditingCoreRoles((prev) => ({
+                                  ...prev,
+                                  [member.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Assign role / title..."
+                              style={{
+                                flex: 1,
+                                minWidth: 210,
+                                padding: '8px 12px',
+                                borderRadius: 8,
+                                border: '1px solid var(--soc-border)',
+                                background: 'var(--soc-bg)',
+                                color: 'var(--soc-ink)',
+                                fontSize: 13.5,
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="society-button society-button--secondary"
+                              disabled={!isDirty || savingCoreId === member.id}
+                              style={{ padding: '7px 14px', fontSize: 13 }}
+                              onClick={async () => {
+                                setCoreNotice(null);
+                                setSavingCoreId(member.id);
+                                const res = await clubDataService.updateCoreTeamMemberRole(
+                                  member.id,
+                                  draftRole
+                                );
+                                setSavingCoreId(null);
+                                if (!res.ok) {
+                                  setCoreNotice({
+                                    ok: false,
+                                    message: res.error ?? 'Could not save role.',
+                                  });
+                                  return;
+                                }
+                                setCoreNotice({
+                                  ok: true,
+                                  message: `Updated role for ${member.name}.`,
+                                });
+                                await refreshAll();
+                              }}
+                            >
+                              {savingCoreId === member.id ? 'Saving...' : 'Save Role'}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
 
