@@ -14,6 +14,7 @@ import { HomePage } from './pages/HomePage';
 import { InitiativesPage } from './pages/InitiativesPage';
 import { JournalClubPage } from './pages/JournalClubPage';
 import { MemberPortalPage } from './pages/MemberPortalPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { OpportunitiesPage } from './pages/OpportunitiesPage';
 import { PartnersPage } from './pages/PartnersPage';
 import { QuizArenaPage } from './pages/QuizArenaPage';
@@ -63,7 +64,7 @@ function AppRoutes() {
     else if (pathname === '/quiz/') document.title = `Quiz Arena | ${base}`;
     else if (pathname.startsWith('/blog/')) document.title = `Blog | ${base}`;
     else if (pathname.startsWith('/learn/tutorials/')) document.title = `Tutorial | ${base}`;
-    else document.title = base;
+    else document.title = `404 — Page Not Found | ${base}`;
   }, [pathname]);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -93,7 +94,7 @@ function AppRoutes() {
     const tutMatch = matchRoute('/learn/tutorials/:slug/', pathname);
     if (tutMatch) return <TutorialDetailPage slug={tutMatch.slug} />;
 
-    return <HomePage />;
+    return <NotFoundPage />;
   };
 
   return (
