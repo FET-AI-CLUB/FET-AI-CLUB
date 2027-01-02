@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { AdminAuditLogsTab } from '../components/AdminAuditLogsTab';
 import { AdminDonationsTab } from '../components/AdminDonationsTab';
 import { AdminQuizTab } from '../components/AdminQuizTab';
 import { BadgePill } from '../components/BadgePill';
@@ -17,7 +18,14 @@ import {
   type MembershipRequest,
 } from '../services/clubDataService';
 
-type AdminTab = 'members' | 'attendance' | 'core-team' | 'blog-analytics' | 'quizzes' | 'donations';
+type AdminTab =
+  | 'members'
+  | 'attendance'
+  | 'core-team'
+  | 'blog-analytics'
+  | 'quizzes'
+  | 'donations'
+  | 'audit-logs';
 
 export function AdminPage() {
   const [loading, setLoading] = useState(true);
@@ -341,6 +349,15 @@ export function AdminPage() {
                   onClick={() => setTab('donations')}
                 >
                   Donations (Private)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'audit-logs'}
+                  className={`filter-pill${tab === 'audit-logs' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('audit-logs')}
+                >
+                  Audit Logs
                 </button>
               </div>
 
@@ -1236,6 +1253,9 @@ export function AdminPage() {
 
             {/* TAB 5: PRIVATE DONATIONS & CONTRIBUTIONS */}
             {tab === 'donations' && <AdminDonationsTab />}
+
+            {/* TAB 6: PRIVATE ACTIVITY & AUDIT LOGS */}
+            {tab === 'audit-logs' && <AdminAuditLogsTab />}
           </div>
         )}
       </section>

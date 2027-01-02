@@ -441,6 +441,9 @@ export const clubDataService = {
     }
 
     const res = data as { ok?: boolean; message?: string } | null;
+    if (res?.ok) {
+      void supabase.rpc('log_member_event', { p_action: 'profile_updated' });
+    }
     return {
       ok: Boolean(res?.ok),
       message: res?.message ?? 'Your profile has been updated.',
@@ -487,11 +490,13 @@ export const clubDataService = {
       };
     }
 
+    void supabase.rpc('log_member_event', { p_action: 'login' });
     return { ok: true, message: 'Signed in.', member: profile };
   },
 
   async signOut(): Promise<void> {
     if (!supabase) return;
+    await supabase.rpc('log_member_event', { p_action: 'logout' });
     await supabase.auth.signOut();
   },
 

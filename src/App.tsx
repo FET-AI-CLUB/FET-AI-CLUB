@@ -59,7 +59,7 @@ function AppRoutes() {
       document.title = `Support & Contribute | ${base}`;
     } else if (pathname === '/portal/' || pathname === '/checkin/') {
       document.title = `Member Portal | ${base}`;
-    } else if (pathname === '/admin/') document.title = `Admin Console | ${base}`;
+    } else if (pathname === '/sadmin12/') document.title = `Admin Console | ${base}`;
     else if (pathname === '/quiz/') document.title = `Quiz Arena | ${base}`;
     else if (pathname.startsWith('/blog/')) document.title = `Blog | ${base}`;
     else if (pathname.startsWith('/learn/tutorials/')) document.title = `Tutorial | ${base}`;
@@ -80,7 +80,7 @@ function AppRoutes() {
     if (pathname === '/connect/') return <ConnectPage />;
     if (pathname === '/donate/' || pathname === '/contribute/') return <DonatePage />;
     if (pathname === '/portal/' || pathname === '/checkin/') return <MemberPortalPage />;
-    if (pathname === '/admin/') return <AdminPage />;
+    if (pathname === '/sadmin12/') return <AdminPage />;
     if (pathname === '/quiz/') return <QuizArenaPage />;
     if (pathname === '/blog/') return <BlogPage />;
 

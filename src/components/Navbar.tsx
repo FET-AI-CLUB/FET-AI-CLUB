@@ -112,7 +112,7 @@ function getContextSlug(pathname: string): string {
   if (pathname.startsWith('/portal/') || pathname.startsWith('/checkin/')) return 'portal';
   if (pathname.startsWith('/quiz/')) return 'quiz-arena';
   if (pathname.startsWith('/blog/')) return 'blog';
-  if (pathname.startsWith('/admin/')) return 'admin';
+  if (pathname.startsWith('/sadmin12/')) return 'admin';
   return 'club';
 }
 
