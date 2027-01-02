@@ -6,13 +6,11 @@ import { BlogAnalyticsPanel } from '../components/BlogAnalyticsPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ArrowRightIcon } from '../components/Icons';
 import { OrbitalField } from '../components/OrbitalField';
-import { QrCodeSvg } from '../components/QrCodeSvg';
+import { QrAttendanceManager } from '../components/QrAttendanceManager';
 import type { BlogPost, CoreTeamMember } from '../data/clubData';
 import { Link } from '../router/Router';
 import {
   clubDataService,
-  type AttendanceDriveExportResult,
-  type AttendanceRecord,
   type ClubMember,
   type ClubSession,
   type MemberRole,
@@ -43,7 +41,6 @@ export function AdminPage() {
   const [coreTeam, setCoreTeam] = useState<CoreTeamMember[]>([]);
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
   const [sessions, setSessions] = useState<ClubSession[]>([]);
-  const [activeSessionAttendees, setActiveSessionAttendees] = useState<AttendanceRecord[]>([]);
 
   // Member filters & manual add form
   const [memberSearch, setMemberSearch] = useState('');
@@ -78,17 +75,6 @@ export function AdminPage() {
   const [ctDept, setCtDept] = useState('Computer Engineering');
   const [ctInitials, setCtInitials] = useState('');
 
-  // Session & QR Generator state
-  const [sessTitle, setSessTitle] = useState('');
-  const [sessDate, setSessDate] = useState('Thursday · 17:30');
-  const [sessLocation, setSessLocation] = useState('FET Lecture Hall B');
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
-  const [copiedCheckinUrl, setCopiedCheckinUrl] = useState(false);
-  const [sessionError, setSessionError] = useState<string | null>(null);
-  const [closingOrExportingSession, setClosingOrExportingSession] = useState(false);
-  const [attendanceExportNotice, setAttendanceExportNotice] =
-    useState<AttendanceDriveExportResult | null>(null);
-
   const backendReady = clubDataService.isBackendConnected();
 
   const refreshAll = async () => {
@@ -106,11 +92,6 @@ export function AdminPage() {
     setCoreTeam(ct);
     setSessions(sess);
     setBlogPosts(blogs);
-    const targetId = selectedSessionId || sess[0]?.id || '';
-    if (targetId) {
-      setSelectedSessionId(targetId);
-      setActiveSessionAttendees(await clubDataService.getSessionAttendanceForAdmin(targetId));
-    }
   };
 
   useEffect(() => {
@@ -137,26 +118,6 @@ export function AdminPage() {
     }, 5000);
     return () => window.clearInterval(timer);
   }, [tab, adminProfile]);
-
-  useEffect(() => {
-    if (!selectedSessionId || adminProfile?.role !== 'admin') return;
-    void clubDataService
-      .getSessionAttendanceForAdmin(selectedSessionId)
-      .then(setActiveSessionAttendees);
-  }, [selectedSessionId, adminProfile?.role]);
-
-  useEffect(() => {
-    if (tab !== 'attendance' || !selectedSessionId || adminProfile?.role !== 'admin') return;
-    const timer = window.setInterval(async () => {
-      const [attendees, counts] = await Promise.all([
-        clubDataService.getSessionAttendanceForAdmin(selectedSessionId),
-        clubDataService.getAllMemberAttendanceCountsForAdmin(),
-      ]);
-      setActiveSessionAttendees(attendees);
-      setAttendanceCounts(counts);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [tab, selectedSessionId, adminProfile?.role]);
 
   const handleAdminLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -227,25 +188,6 @@ export function AdminPage() {
     setCoreTeam(await clubDataService.getCoreTeam());
   };
 
-  const handleCreateSession = async (e: FormEvent) => {
-    e.preventDefault();
-    setSessionError(null);
-    if (!sessTitle.trim()) return;
-    const res = await clubDataService.createSession({
-      title: sessTitle,
-      dateLabel: sessDate,
-      location: sessLocation,
-    });
-    if (!res.ok) {
-      setSessionError(res.error ?? 'Could not create session.');
-      return;
-    }
-    setSessTitle('');
-    const updated = await clubDataService.getSessions();
-    setSessions(updated);
-    if (updated[0]) setSelectedSessionId(updated[0].id);
-  };
-
   const isAuthorizedAdmin =
     Boolean(adminProfile && adminProfile.status === 'approved' && adminProfile.role === 'admin');
 
@@ -265,10 +207,6 @@ export function AdminPage() {
     return statusOk && searchOk;
   });
 
-  const activeSession = sessions.find((s) => s.id === selectedSessionId) ?? sessions[0];
-  const sessionCheckinUrl = activeSession
-    ? `${window.location.origin}/checkin/?code=${encodeURIComponent(activeSession.qrToken)}`
-    : '';
   const totalCheckins = Object.values(attendanceCounts).reduce((sum, n) => sum + n, 0);
 
   return (
@@ -1077,307 +1015,13 @@ export function AdminPage() {
               </div>
             )}
 
-            {/* TAB 2: ATTENDANCE & QR CODE GENERATOR */}
+            {/* TAB 2: ATTENDANCE & QR CODE GENERATOR (Harmonized shared component) */}
             {tab === 'attendance' && (
-              <div style={{ marginTop: 32 }} className="connect-grid">
-                <div>
-                  <h2 style={{ fontSize: 32, marginBottom: 14 }}>Session QR Code Generator</h2>
-                  <p style={{ fontSize: 14, marginBottom: 20 }}>
-                    Project a scannable QR code on screen so approved members can check in.
-                  </p>
-
-                  {activeSession && (
-                    <div className="portal-card">
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'flex-start',
-                          gap: 16,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <div>
-                          <span
-                            className={`status-pill ${
-                              activeSession.active
-                                ? 'status-pill--approved'
-                                : 'status-pill--declined'
-                            }`}
-                          >
-                            {activeSession.active ? 'Check-in Open' : 'Check-in Closed'}
-                          </span>
-                          <h3 style={{ marginTop: 10 }}>{activeSession.title}</h3>
-                          <p style={{ fontSize: 13, marginTop: 4 }}>
-                            {activeSession.dateLabel} · {activeSession.location}
-                          </p>
-                        </div>
-                        <QrCodeSvg value={sessionCheckinUrl} size={196} />
-                      </div>
-
-                      <div className="address-box" style={{ marginTop: 18 }}>
-                        <code>{activeSession.qrToken}</code>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(sessionCheckinUrl);
-                              setCopiedCheckinUrl(true);
-                              setTimeout(() => setCopiedCheckinUrl(false), 1800);
-                            } catch {
-                              setCopiedCheckinUrl(false);
-                            }
-                          }}
-                        >
-                          {copiedCheckinUrl ? 'Copied link' : 'Copy scan link'}
-                        </button>
-                      </div>
-
-                      <div className="society-actions" style={{ marginTop: 18 }}>
-                        <button
-                          type="button"
-                          className="society-button society-button--secondary"
-                          disabled={closingOrExportingSession}
-                          onClick={async () => {
-                            const wasOpen = activeSession.active;
-                            setClosingOrExportingSession(true);
-                            setAttendanceExportNotice(null);
-                            await clubDataService.toggleSessionActive(
-                              activeSession.id,
-                              wasOpen
-                            );
-                            if (wasOpen) {
-                              const freshAttendees =
-                                await clubDataService.getSessionAttendanceForAdmin(
-                                  activeSession.id
-                                );
-                              setActiveSessionAttendees(freshAttendees);
-                              const exportRes =
-                                await clubDataService.exportSessionAttendanceToDrive(
-                                  { ...activeSession, active: false },
-                                  freshAttendees
-                                );
-                              setAttendanceExportNotice(exportRes);
-                            }
-                            setClosingOrExportingSession(false);
-                            await refreshAll();
-                          }}
-                        >
-                          {closingOrExportingSession
-                            ? 'Closing & Exporting...'
-                            : activeSession.active
-                              ? 'Close Check-in & Save Excel to Drive'
-                              : 'Reopen Check-in'}
-                        </button>
-                        <button
-                          type="button"
-                          className="completion-btn"
-                          disabled={closingOrExportingSession}
-                          onClick={async () => {
-                            setClosingOrExportingSession(true);
-                            const freshAttendees =
-                              await clubDataService.getSessionAttendanceForAdmin(
-                                activeSession.id
-                              );
-                            setActiveSessionAttendees(freshAttendees);
-                            const exportRes =
-                              await clubDataService.exportSessionAttendanceToDrive(
-                                activeSession,
-                                freshAttendees,
-                                { alsoDownloadLocally: true }
-                              );
-                            setAttendanceExportNotice(exportRes);
-                            setClosingOrExportingSession(false);
-                          }}
-                        >
-                          Export Excel (.xlsx) &amp; Save to Drive
-                        </button>
-                        <button
-                          type="button"
-                          className="society-button society-button--secondary"
-                          onClick={async () => {
-                            await clubDataService.regenerateSessionToken(
-                              activeSession.id,
-                              activeSession.qrToken
-                            );
-                            await refreshAll();
-                          }}
-                        >
-                          Rotate QR Code
-                        </button>
-                        <Link
-                          className="society-text-link"
-                          to={`/checkin/?code=${encodeURIComponent(activeSession.qrToken)}`}
-                        >
-                          Test scan in Member Portal <ArrowRightIcon />
-                        </Link>
-                      </div>
-
-                      {attendanceExportNotice && (
-                        <div
-                          className={`portal-alert ${
-                            attendanceExportNotice.ok
-                              ? 'portal-alert--success'
-                              : 'portal-alert--error'
-                          }`}
-                          role="status"
-                          style={{ marginTop: 14 }}
-                        >
-                          <p style={{ margin: 0 }}>{attendanceExportNotice.message}</p>
-                          <p style={{ margin: '6px 0 0', fontSize: 13 }}>
-                            <a
-                              href={
-                                attendanceExportNotice.fileUrl || attendanceExportNotice.folderUrl
-                              }
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{ color: 'var(--soc-accent)', fontWeight: 600 }}
-                            >
-                              {attendanceExportNotice.uploadedToDrive
-                                ? 'Open saved Excel file in Google Drive →'
-                                : 'Open Session Attendance 2026-2027 Drive Folder →'}
-                            </a>
-                          </p>
-                        </div>
-                      )}
-
-                      <div
-                        style={{
-                          marginTop: 26,
-                          borderTop: '1px solid var(--soc-line)',
-                          paddingTop: 18,
-                        }}
-                      >
-                        <h4>Marked Present ({activeSessionAttendees.length})</h4>
-                        {activeSessionAttendees.length === 0 ? (
-                          <p style={{ fontSize: 13, marginTop: 8 }}>
-                            No check-ins recorded for this session yet.
-                          </p>
-                        ) : (
-                          <ul className="material-list" style={{ marginTop: 10, marginBottom: 0 }}>
-                            {activeSessionAttendees.map((rec) => {
-                              const count = attendanceCounts[rec.memberId] ?? 1;
-                              const badge = clubDataService.getBadgeMeta(count);
-                              return (
-                                <li key={rec.id} style={{ padding: '12px 0' }}>
-                                  <div
-                                    style={{
-                                      display: 'flex',
-                                      justifyContent: 'space-between',
-                                      alignItems: 'center',
-                                      gap: 12,
-                                      flexWrap: 'wrap',
-                                    }}
-                                  >
-                                    <span
-                                      style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 10,
-                                      }}
-                                    >
-                                      <strong style={{ color: 'var(--soc-accent)' }}>
-                                        {rec.memberName}
-                                      </strong>
-                                      <BadgePill tier={badge.tier} count={count} showCount />
-                                    </span>
-                                    <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>
-                                      {new Date(rec.checkedInAt).toLocaleTimeString()}
-                                    </span>
-                                  </div>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <div className="portal-card" style={{ marginBottom: 24 }}>
-                    <h3>Create New Session &amp; QR</h3>
-                    {sessionError && (
-                      <div className="portal-alert portal-alert--error" style={{ marginTop: 12 }}>
-                        {sessionError}
-                      </div>
-                    )}
-                    <form onSubmit={(e) => void handleCreateSession(e)} style={{ marginTop: 16 }}>
-                      <div className="form-field">
-                        <label htmlFor="sess-title">Session title</label>
-                        <input
-                          id="sess-title"
-                          type="text"
-                          required
-                          placeholder="e.g. Transformers & Attention Lab"
-                          value={sessTitle}
-                          onChange={(e) => setSessTitle(e.target.value)}
-                        />
-                      </div>
-                      <div className="form-field">
-                        <label htmlFor="sess-date">Date / schedule label</label>
-                        <input
-                          id="sess-date"
-                          type="text"
-                          required
-                          value={sessDate}
-                          onChange={(e) => setSessDate(e.target.value)}
-                        />
-                      </div>
-                      <div className="form-field">
-                        <label htmlFor="sess-loc">Room / location</label>
-                        <input
-                          id="sess-loc"
-                          type="text"
-                          required
-                          value={sessLocation}
-                          onChange={(e) => setSessLocation(e.target.value)}
-                        />
-                      </div>
-                      <button type="submit" className="society-button">
-                        Generate Session QR <ArrowRightIcon />
-                      </button>
-                    </form>
-                  </div>
-
-                  <div className="portal-card">
-                    <h3>All Sessions ({sessions.length})</h3>
-                    <ul className="material-list" style={{ marginTop: 12, marginBottom: 0 }}>
-                      {sessions.map((s) => {
-                        const isSelected = s.id === activeSession?.id;
-                        return (
-                          <li key={s.id} style={{ padding: '12px 0' }}>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedSessionId(s.id)}
-                              style={{
-                                width: '100%',
-                                textAlign: 'left',
-                                background: isSelected ? 'var(--soc-surface)' : 'transparent',
-                                border: isSelected
-                                  ? '1px solid var(--soc-accent)'
-                                  : '1px solid transparent',
-                                padding: '10px 12px',
-                                cursor: 'pointer',
-                                font: 'inherit',
-                                color: 'inherit',
-                              }}
-                            >
-                              <strong style={{ color: 'var(--soc-accent)', display: 'block' }}>
-                                {s.title}
-                              </strong>
-                              <span style={{ fontSize: 12, color: 'var(--soc-muted)' }}>
-                                {s.dateLabel} · {s.qrToken}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                </div>
-              </div>
+              <QrAttendanceManager
+                sessions={sessions}
+                attendanceCounts={attendanceCounts}
+                onSessionsChanged={refreshAll}
+              />
             )}
 
             {/* TAB 3: CORE TEAM FACILITATORS */}
