@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { AdminAnnouncementsTab } from '../components/AdminAnnouncementsTab';
 import { AdminAuditLogsTab } from '../components/AdminAuditLogsTab';
 import { AdminDonationsTab } from '../components/AdminDonationsTab';
 import { AdminQuizTab } from '../components/AdminQuizTab';
@@ -25,6 +26,7 @@ type AdminTab =
   | 'blog-analytics'
   | 'quizzes'
   | 'donations'
+  | 'announcements'
   | 'audit-logs';
 
 export function AdminPage() {
@@ -349,6 +351,15 @@ export function AdminPage() {
                   onClick={() => setTab('donations')}
                 >
                   Donations (Private)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'announcements'}
+                  className={`filter-pill${tab === 'announcements' ? ' filter-pill--active' : ''}`}
+                  onClick={() => setTab('announcements')}
+                >
+                  Announcements
                 </button>
                 <button
                   type="button"
@@ -1254,7 +1265,10 @@ export function AdminPage() {
             {/* TAB 5: PRIVATE DONATIONS & CONTRIBUTIONS */}
             {tab === 'donations' && <AdminDonationsTab />}
 
-            {/* TAB 6: PRIVATE ACTIVITY & AUDIT LOGS */}
+            {/* TAB 6: MEMBER ANNOUNCEMENTS & EMAIL BROADCAST */}
+            {tab === 'announcements' && <AdminAnnouncementsTab />}
+
+            {/* TAB 7: PRIVATE ACTIVITY & AUDIT LOGS */}
             {tab === 'audit-logs' && <AdminAuditLogsTab />}
           </div>
         )}
